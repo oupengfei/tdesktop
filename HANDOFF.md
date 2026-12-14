@@ -27,7 +27,9 @@
 
 - 已建立治理流程、文档门禁、凭据扫描与 `custom/win64` 构建工作流；该变更的对应记录见下方“最近变更”。
 - 已删除本分支上的全部上游 workflow 文件，只保留 `.github/workflows/client.yml`，避免 push 到 `custom/win64` 时误触发上游构建/测试。
-- 基线构建（旧孤儿分支 `build/win64-portable` 上的 workflow）run `49331923143` 仍在进行中，目标为上游 v7.5.3；完成后下载并记录基线产物。
+- 基线构建（旧孤儿分支 `build/win64-portable` 上的 workflow）run `49331923143` 在与下列相同的 Release 依赖问题出现前已取消；不再产出基线产物。
+- 首次 `custom/win64` CI（run `49335496178`，commit `d676294`）：门禁、扫描、prepare 全部通过，Release 编译因只准备了 Debug 依赖而失败（LNK1181 / LNK2038）。修复见 `20261215-0002`。
+- 已移除 prepare 的 `skip-release`，并把 prepare 参数加入缓存 key；新的 CI 运行待推送后记录。
 - 尚无客户端功能改动，等待第一项具体需求。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
@@ -40,21 +42,21 @@
   - `Decide build`：非文档文件有改动或手动触发时为 `true`。
   - `Prepare libraries` / `Build portable package`：仅在前述检查通过且需要编译时运行。
 - 源码：直接构建本 fork 当前 commit；`BUILD-INFO.txt` 写入源仓库、commit SHA、workflow run。
-- **缓存注意**：Actions cache 按分支隔离，旧孤儿分支的第三方库缓存不能在 `custom/win64` 复用；`custom/win64` 第一次 prepare 是冷构建，完成后缓存供后续使用。`prepare` 与 `build` 各有 350 分钟上限。
+- **缓存注意**：Actions cache 按分支隔离，旧孤儿分支的第三方库缓存不能在 `custom/win64` 复用；`custom/win64` 第一次 prepare 是冷构建。缓存 key 包含 `prepare.py` 哈希、SDK、工具集和 `PREPARE_ARGS`，改动 prepare 参数会自动换 key；当前改为不带 `skip-release`，该 key 下会同时包含 Release 依赖。仅当 key 未命中时保存缓存。`prepare` 与 `build` 各有 350 分钟上限。
 - 产物保留 7 天；下载后保存到本地 `dist/`（已被 `.gitignore` 忽略）。
 - Windows 运行：解压 `Telegram-portable-x64.zip`，运行 `Telegram-portable-x64/Telegram.exe`。`TelegramForcePortable/` 是便携模式标记，账号数据保存在该目录；首次运行有 SmartScreen 未签名提示，属预期。
 
 ## 最近提交与构建
 
-- 最近变更记录：[20261215-0001 客户端变更治理与文档门禁](docs/changes/20261215-0001-client-change-governance.md)
-- 当前 onboarding 提交包含门禁脚本、扫描、workflow、流程文档与本交接文档；提交 SHA 用 `git log -1` 查看（提交后才产生）。
-- 本分支首次 CI 运行状态：待推送后记录（run 链接与结果补写于此）。
-- 基线构建：run `49331923143`（旧 `build/win64-portable` 分支的 v7.5.3 构建），状态 `in_progress`，完成后补充 SHA256。
+- 最近变更记录：[20261215-0002 修复 Release 构建缺失 Release 依赖库](docs/changes/20261215-0002-release-libraries.md)
+- onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
+- 修复提交：本记录对应的 commit（用 `git log -1` 查看）。
+- 本分支首次 CI 运行：run `49335496178`，结论 `failure`（Release 依赖缺失），修复后重跑待记录。
+- 基线构建 run `49331923143` 已取消；不使用其产物。
 
 ## 待办与已知问题
 
-- [ ] 等基线 run `49331923143` 结束，下载并校验产物，记录 SHA256。
-- [ ] 推送 onboarding 提交，确认 `Docs gate`、`Secret scan` 通过，Windows 构建启动并成功（首次冷缓存较慢）。
+- [ ] 推送 `20261215-0002` 修复提交，确认门禁/扫描通过，Release prepare 与构建成功（会补建 Release 依赖，耗时较长）。
 - [ ] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
 - [ ] 删除旧孤儿分支 `build/win64-portable`。
 - [ ] （可选，需在 GitHub 网页操作）为 `custom/win64` 开启分支保护并启用 secret scanning / push protection。

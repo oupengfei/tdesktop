@@ -30,7 +30,8 @@
 - 基线构建（旧孤儿分支 `build/win64-portable` 上的 workflow）run `49331923143` 在与下列相同的 Release 依赖问题出现前已取消；不再产出基线产物。
 - 首次 `custom/win64` CI（run `49335496178`，commit `d676294`）：门禁、扫描、prepare 全部通过，Release 编译因只准备了 Debug 依赖而失败（LNK1181 / LNK2038）。修复见 `20261215-0002`。
 - 已移除 prepare 的 `skip-release`，并把 prepare 参数加入缓存 key。第二次 CI（run `49361717764`，commit `8d7a088`）门禁/扫描通过，但 prepare 构建 Release 版 breakpad 时缺少 ATL 头文件（`atlbase.h`/`atlcomcli.h`）失败。修复见 `20261215-0003`。
-- 已在 prepare job 增加按需安装 ATL 组件的步骤（缓存命中时跳过）；新的 CI 运行待推送后记录。
+- 第三次 CI（run `49371877507`，commit `4a1c816`）安装 ATL 后仍失败：ATL 落在默认 14.52 工具集，编译用 14.44 工具集，breakpad 仍找不到 ATL 头文件。修复见 `20261215-0004`。
+- 已改为使用上游自带开关 `SKIP_DUMPSYMS=1` 跳过只用于符号化的 `dump_syms`（Telegram 不使用，崩溃上报也已关闭），并移除 ATL 安装步骤；新的 CI 运行待推送后记录。
 - 尚无客户端功能改动，等待第一项具体需求。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
@@ -49,15 +50,15 @@
 
 ## 最近提交与构建
 
-- 最近变更记录：[20261215-0003 修复 Release 依赖准备缺少 ATL 组件](docs/changes/20261215-0003-atl-component.md)
+- 最近变更记录：[20261215-0004 用 SKIP_DUMPSYMS 跳过不需要的 ATL 工具](docs/changes/20261215-0004-skip-dumpsyms.md)
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
-- 修复提交：`8d7a088`（Release 依赖库）与 0003 对应的新提交（用 `git log -1` 查看）。
-- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；最新运行待记录。
+- 修复提交：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）与 0004 对应的新提交（用 `git log -1` 查看）。
+- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；最新运行待记录。
 - 基线构建 run `49331923143` 已取消；不使用其产物。
 
 ## 待办与已知问题
 
-- [ ] 推送 `20261215-0003` 修复提交，确认门禁/扫描通过，Release prepare 与构建成功（会补建 Release 依赖，耗时较长）。
+- [ ] 推送 `20261215-0004` 修复提交，确认门禁/扫描通过，Release prepare 与构建成功（会补建 Release 依赖，耗时较长）。
 - [ ] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
 - [ ] 删除旧孤儿分支 `build/win64-portable`。
 - [ ] （可选，需在 GitHub 网页操作）为 `custom/win64` 开启分支保护并启用 secret scanning / push protection。

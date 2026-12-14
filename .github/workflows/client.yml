@@ -191,6 +191,58 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-x64-release-libs-
 
+      - name: Install ATL component for Release breakpad.
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $installPath) {
+            throw "Visual Studio with C++ x64/x86 tools was not found"
+          }
+          Write-Host "Visual Studio: $installPath"
+          $msvc = Join-Path $installPath "VC\Tools\MSVC"
+          $atl = Get-ChildItem $msvc -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.FullName "atlmfc\include\atlbase.h") } |
+            Select-Object -First 1
+          if ($atl) {
+            Write-Host "ATL headers already present: $($atl.FullName)"
+            exit 0
+          }
+          $setup = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\setup.exe"
+          if (-not (Test-Path $setup)) {
+            throw "Visual Studio installer setup.exe was not found"
+          }
+          $channelId = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property channelId
+          $arguments = @(
+            "modify",
+            "--installPath", "`"$installPath`"",
+            "--add", "Microsoft.VisualStudio.Component.VC.ATL",
+            "--quiet",
+            "--norestart"
+          )
+          if ($channelId) {
+            $arguments += @("--channelId", $channelId)
+          }
+          Write-Host "Installing ATL component..."
+          $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru
+          Write-Host "Visual Studio installer exit code: $($process.ExitCode)"
+          if ($process.ExitCode -notin @(0, 3010)) {
+            throw "Visual Studio installer failed with exit code $($process.ExitCode)"
+          }
+          for ($attempt = 0; $attempt -lt 90; $attempt++) {
+            $atl = Get-ChildItem $msvc -Directory -ErrorAction SilentlyContinue |
+              Where-Object { Test-Path (Join-Path $_.FullName "atlmfc\include\atlbase.h") } |
+              Select-Object -First 1
+            if ($atl) {
+              Write-Host "ATL headers installed: $($atl.FullName)"
+              exit 0
+            }
+            Start-Sleep -Seconds 10
+          }
+          throw "ATL headers were not found after the installation"
+
       - name: Prepare libraries.
         run: |
           set CARGO_INCREMENTAL=0

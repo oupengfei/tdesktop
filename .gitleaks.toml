@@ -1,0 +1,22 @@
+title = "mytele-win gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Telegram API credentials already shipped by upstream Telegram Desktop"
+condition = "OR"
+regexTarget = "secret"
+regexes = [
+  '''d524b414d21f4d37f08684c1df41ac9c''',
+  '''344583e45741c457fe1862106095a5eb''',
+  '''AIzaSyC2-kAkpDsroixRXw-sTw-Wfqo4NxjMwwM''',
+]
+
+[[allowlists]]
+description = "Local-only credential files; ignored by git and rejected by check_tracked_paths.py if tracked"
+condition = "OR"
+paths = [
+  '''(^|/)\.secrets(/|$)''',
+  '''(^|/)\.git-askpass\.sh$''',
+]

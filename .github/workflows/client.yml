@@ -1,0 +1,336 @@
+name: Client CI (win64 portable)
+
+on:
+  push:
+    branches:
+      - custom/win64
+  pull_request:
+    branches:
+      - custom/win64
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  PREPARE_PATH: Telegram/build/prepare/prepare.py
+  VC_TOOLSET: "14.44"
+  UPSTREAM_REF: origin/dev
+
+jobs:
+
+  docs-gate:
+    name: Docs gate
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout.
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve comparison base.
+        run: echo "BASE=$(bash scripts/ci/github_base.sh)" >> "$GITHUB_ENV"
+
+      - name: Test gate scripts.
+        run: python3 -m unittest discover -s scripts/ci/tests -v
+
+      - name: Check per-commit change records and handoff.
+        run: python3 scripts/ci/change_gate.py docs --base "$BASE" --head "$GITHUB_SHA" --upstream-ref "$UPSTREAM_REF"
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout.
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve comparison base.
+        run: echo "BASE=$(bash scripts/ci/github_base.sh)" >> "$GITHUB_ENV"
+
+      - name: Install gitleaks.
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum --check -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Check forbidden tracked files.
+        run: python3 scripts/ci/check_tracked_paths.py
+
+      - name: Scan commits in this change.
+        run: gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="$BASE..$GITHUB_SHA" .
+
+      - name: Scan working tree.
+        run: gitleaks dir --no-banner --redact --config .gitleaks.toml .
+
+  changes:
+    name: Decide build
+    runs-on: ubuntu-latest
+
+    outputs:
+      build: ${{ steps.detect.outputs.build }}
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout.
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve comparison base.
+        run: echo "BASE=$(bash scripts/ci/github_base.sh)" >> "$GITHUB_ENV"
+
+      - name: Detect whether the change needs a Windows build.
+        id: detect
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "build=true"
+          else
+            python3 scripts/ci/change_gate.py build-needed --base "$BASE" --head "$GITHUB_SHA"
+          fi
+
+  prepare:
+    name: Prepare libraries (x64, Release)
+    needs: [docs-gate, secret-scan, changes]
+    if: needs.changes.outputs.build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 350
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Clean up preinstalled software.
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare directories.
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+
+      - name: Checkout Telegram Desktop source.
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          path: ${{ env.TBUILD }}\tdesktop
+
+      - name: Read SDK and build cache key.
+        shell: bash
+        run: |
+          set -e
+          DOCPATH=$TBUILD/tdesktop/docs/building-win.md
+          SDK="$(grep "SDK version" "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          if [ -z "$SDK" ]; then
+            echo "Could not parse the required SDK version from $DOCPATH"
+            exit 1
+          fi
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+
+          echo "$(sha256sum $TBUILD/tdesktop/$PREPARE_PATH | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "$VC_TOOLSET" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+      - name: Native Tools Command Prompt.
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: ${{ env.VC_TOOLSET }}
+
+      - name: NuGet sources.
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore libraries cache.
+        id: cache-libs
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.TBUILD }}\ThirdParty
+            ${{ env.TBUILD }}\Libraries
+          key: ${{ runner.os }}-x64-release-libs-${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ runner.os }}-x64-release-libs-
+
+      - name: Prepare libraries.
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\tdesktop\Telegram\build\prepare\win.bat skip-release silent
+
+      - name: Save libraries cache.
+        if: success()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.TBUILD }}\ThirdParty
+            ${{ env.TBUILD }}\Libraries
+          key: ${{ runner.os }}-x64-release-libs-${{ env.CACHE_KEY }}
+
+  build:
+    name: Build portable package (x64, Release)
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 350
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Clean up preinstalled software.
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare directories.
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+
+      - name: Checkout Telegram Desktop source.
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          path: ${{ env.TBUILD }}\tdesktop
+
+      - name: Read SDK and build cache key.
+        shell: bash
+        run: |
+          set -e
+          DOCPATH=$TBUILD/tdesktop/docs/building-win.md
+          SDK="$(grep "SDK version" "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          if [ -z "$SDK" ]; then
+            echo "Could not parse the required SDK version from $DOCPATH"
+            exit 1
+          fi
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+
+          echo "$(sha256sum $TBUILD/tdesktop/$PREPARE_PATH | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "$VC_TOOLSET" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+      - name: Native Tools Command Prompt.
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: ${{ env.VC_TOOLSET }}
+
+      - name: NuGet sources.
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore libraries cache.
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.TBUILD }}\ThirdParty
+            ${{ env.TBUILD }}\Libraries
+          key: ${{ runner.os }}-x64-release-libs-${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Configure and build.
+        run: |
+          cd %TBUILD%\tdesktop\Telegram
+          call configure.bat x64 ^
+            -D CMAKE_CONFIGURATION_TYPES=Release ^
+            -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF ^
+            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+            -D TDESKTOP_API_ID=611335 ^
+            -D TDESKTOP_API_HASH=d524b414d21f4d37f08684c1df41ac9c ^
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+          if errorlevel 1 exit /b 1
+          cmake --build ..\out --config Release --parallel
+
+      - name: Package portable build.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = "$env:TBUILD\tdesktop\out\Release"
+          $package = "$env:GITHUB_WORKSPACE\package"
+          $stage = "$package\Telegram-portable-x64"
+          New-Item -ItemType Directory -Force "$stage\TelegramForcePortable" | Out-Null
+          Copy-Item "$out\Telegram.exe" "$stage\Telegram.exe"
+          if (Test-Path "$out\Updater.exe") {
+            Copy-Item "$out\Updater.exe" "$stage\Updater.exe"
+          }
+          $info = @"
+          Telegram Desktop - unofficial Windows x64 portable build
+
+          Source repository: $env:GITHUB_REPOSITORY
+          Source commit:     $env:GITHUB_SHA
+          Ref:               $env:GITHUB_REF_NAME
+          Workflow run:      $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID
+          Config:            Release, x64, MSVC toolset $env:VC_TOOLSET
+          API:               public open credentials (TDESKTOP_API_ID/TDESKTOP_API_HASH from upstream nightly CI)
+          Autoupdate:        disabled
+          Crash reports:     disabled
+          Signing:           none (unsigned)
+
+          Portable mode is enabled by the TelegramForcePortable folder next to
+          Telegram.exe. Account data is stored inside that folder.
+          "@
+          Set-Content -Path "$stage\BUILD-INFO.txt" -Value $info -Encoding utf8
+          Compress-Archive -Path $stage -DestinationPath "$package\Telegram-portable-x64.zip" -Force
+          $hash = (Get-FileHash "$package\Telegram-portable-x64.zip" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$package\SHA256SUMS.txt" -Value "$hash  Telegram-portable-x64.zip" -Encoding ascii
+
+      - name: Upload artifact.
+        uses: actions/upload-artifact@v7
+        with:
+          name: Telegram-portable-x64
+          path: |
+            package\Telegram-portable-x64.zip
+            package\SHA256SUMS.txt
+          retention-days: 7

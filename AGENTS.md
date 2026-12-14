@@ -5,6 +5,14 @@ Repository-wide instructions for coding agents. Codex reads only the first
 situational procedure in `.agents/shared/` behind a pointer that names its
 trigger.
 
+## Fork governance
+
+This fork builds only a win64 portable client. Before any change, read
+`HANDOFF.md` and `docs/PROCESS.md`; this fork does not use the AI task queue,
+private-ci branches, or local compilation. Every commit must update
+`HANDOFF.md` and add or update a record in `docs/changes/`, enforced by CI.
+Credentials never enter git.
+
 ## AI Tasks
 
 "Task" always means one work record in the sibling `ai-tdesktop` repository,

@@ -293,7 +293,7 @@ jobs:
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
           if errorlevel 1 exit /b 1
-          cmake --build ..\out --config Release --target Telegram --parallel 1 -- /p:CL_MPCount=1
+          cmake --build ..\out --config Release --target Telegram --parallel 2 -- /p:MultiProcessorCompilation=false
       - name: Package portable build.
         shell: pwsh
         run: |

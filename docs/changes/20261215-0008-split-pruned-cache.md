@@ -22,7 +22,7 @@
   - `Configure and build` 运行 2 小时 27 分后在 Telegram.vcxproj 失败，日志出现 46 处 `error C1060: compiler is out of heap space`；
   - 整个 job 运行约 5 小时 40 分，虽未到 355 分钟超时，但已接近上限；因此必须拆分 job 并降低并发。
 - 本地检查：YAML 解析通过；门禁单元测试 12/12 通过；当前树 gitleaks 扫描通过；本地逐提交门禁（提交后）通过。
-- 修复后的 CI 运行：待推送后补写 run ID、缓存大小、结果和产物哈希。
+- 修复后的 CI 运行：run `49532806473` 中 prepare 成功，缓存大小 1,708,352,439 字节，build 成功恢复缓存；但串行编译仍因 `C1060`（cl 批次堆耗尽）失败，后续处理见 [20261215-0009](20261215-0009-disable-msvc-batching.md)。
 
 ## 影响与回滚
 

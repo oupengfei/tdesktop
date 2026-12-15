@@ -83,7 +83,7 @@
 
 - 所有编译只在 GitHub Actions 的 `windows-latest` 上进行；本地不安装 Visual Studio/Qt，不运行 cmake。
 - 构建配置：x64 Release、公开 nightly API 凭据、关闭自动更新与崩溃上报、关闭 warnings-as-errors。当前在同一个 Windows job 内先准备第三方依赖再编译，不使用跨 job 的库缓存（此前 11.59 GB 缓存超过免费 10 GB 配额，导致 build 失败，见 `docs/changes/20261215-0005-single-build-job.md`）。若以后恢复缓存，必须控制在 10 GB 以内并留下变更记录。
-- 输出：`Telegram-portable-x64.zip`，含 `Telegram.exe`（及存在时的 `Updater.exe`）、`BUILD-INFO.txt`、空的 `TelegramForcePortable/`；`SHA256SUMS.txt` 一并上传。
+- 输出：`Telegram-portable-x64.zip`，含 `Telegram.exe`（及存在时的 `Updater.exe`）、`BUILD-INFO.txt`、空的 `TelegramForcePortable/`；`SHA256SUMS.txt` 一并上传。当前构建目标只编译 `Telegram`，并限制 `/p:CL_MPCount=2` 控制 PCH 内存；自动更新已关闭，`Updater.exe` 可不生成。
 - artifact 保留 7 天；下载后放到本地 `dist/`（已被忽略），并记录 SHA256。
 
 ## 产物校验清单

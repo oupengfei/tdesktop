@@ -82,7 +82,7 @@
 ## 编译要求
 
 - 所有编译只在 GitHub Actions 的 `windows-latest` 上进行；本地不安装 Visual Studio/Qt，不运行 cmake。
-- 构建配置：x64 Release、公开 nightly API 凭据、关闭自动更新与崩溃上报、关闭 warnings-as-errors。现在分为 prepare 与 build 两个 Windows job：prepare 准备依赖并先用官方 `libraries_prune.sh` 清理，再缓存清理后的 `TBuild/ThirdParty` + `TBuild/Libraries`（`Windows-x64-release-libs-pruned-...`）；build 恢复该缓存后编译 `Telegram` 目标并关闭 MSVC 批处理（`--parallel 2`、`/p:MultiProcessorCompilation=false`），避免单个 cl 进程跨文件累积内存。不要恢复 prune 之前那份 11.59 GB 的超限缓存（见 `docs/changes/20261215-0005-single-build-job.md`、`docs/changes/20261215-0008-split-pruned-cache.md`）。若缓存仍超限或编译内存不足，继续按流程调整并记录。
+- 构建配置：x64 Release、公开 nightly API 凭据、关闭自动更新与崩溃上报、关闭 warnings-as-errors。现在分为 prepare 与 build 两个 Windows job：prepare 准备依赖并先用官方 `libraries_prune.sh` 清理，再缓存清理后的 `TBuild/ThirdParty` + `TBuild/Libraries`（`Windows-x64-release-libs-pruned-...`）；build 恢复该缓存后用 `Ninja Multi-Config` 生成器编译 `Telegram` 目标（`--parallel 2`），每个源文件由独立 cl 进程编译。不要恢复 prune 之前那份 11.59 GB 的超限缓存（见 `docs/changes/20261215-0005-single-build-job.md`、`docs/changes/20261215-0008-split-pruned-cache.md`）。若缓存仍超限或编译内存不足，继续按流程调整并记录。
 - 输出：`Telegram-portable-x64.zip`，含 `Telegram.exe`（及存在时的 `Updater.exe`）、`BUILD-INFO.txt`、空的 `TelegramForcePortable/`；`SHA256SUMS.txt` 一并上传。当前构建目标只编译 `Telegram`，并串行编译（`--parallel 1`、`/p:CL_MPCount=1`）控制 PCH 内存；自动更新已关闭，`Updater.exe` 可不生成。
 - artifact 保留 7 天；下载后放到本地 `dist/`（已被忽略），并记录 SHA256。
 

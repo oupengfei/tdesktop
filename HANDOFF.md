@@ -36,7 +36,8 @@
 - 第六次 CI（run `49447801365`，commit `18ecebf`）：prepare 成功，prune 后 C: 剩 45 GB；`Configure and build` 在 Telegram.vcxproj 因 MSVC 并行编译 PCH 内存耗尽失败（`C3859`/`C1076`/`PCH: Unable to commit memory`）。修复见 `20261215-0007`。
 - 第七次 CI（run `49476061934`，commit `bba22d2`）：prepare 成功（3 小时 04 分），prune 后 C: 剩 43 GB；`Configure and build` 运行 2 小时 27 分后仍出现 46 处 `C1060: compiler is out of heap space`，且整个 job 已接近 355 分钟上限。修复见 `20261215-0008`。
 - 第八次 CI（run `49532806473`，commit `51573f6`）：拆分方案生效——prepare 成功并保存清理后缓存（GitHub cache 约 1.71 GB），build 成功恢复缓存；但串行编译约 2 小时 31 分后仍出现 46 处 `C1060`，日志显示 `/MP` 批次内 cl 进程堆耗尽。修复见 `20261215-0009`。
-- 已关闭 MSVC 多进程批处理（`/p:MultiProcessorCompilation=false`），并允许 2 个项目级并发；新的 CI 运行待推送后记录。
+- 第九次 CI（run `49585586843`，commit `ed6c4d0`）：prepare 命中缓存成功（约 12 分钟），build 恢复缓存成功；关闭 `/MP` 后仍出现 11 处 `C1060` 和 216 处 `C3859`/`C1076`（PCH 无法提交内存）。修复见 `20261215-0010`。
+- 已改用 Ninja Multi-Config 生成器（上游 win.yml 支持的矩阵项），每个源文件独立 cl 编译，`--parallel 2`；新的 CI 运行待推送后记录。
 - 尚无客户端功能改动，等待第一项具体需求。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
@@ -49,21 +50,21 @@
   - `Decide build`：非文档文件有改动或手动触发时为 `true`。
   - `Prepare libraries` / `Build portable package`：仅在前述检查通过且需要编译时运行。
 - 源码：直接构建本 fork 当前 commit；`BUILD-INFO.txt` 写入源仓库、commit SHA、workflow run。
-- **缓存注意**：第一次尝试在 prune 之前缓存 `TBuild/ThirdParty` 与 `TBuild/Libraries`，压缩包约 11.59 GB，超过 GitHub 免费 10 GB 配额，导致 build 恢复失败。现在 prepare 先 prune 再保存缓存（`Windows-x64-release-libs-pruned-...`），只保存清理后的依赖；实测缓存约 1.71 GB，build 已能成功恢复。prepare 命中缓存时跳过 prepare/prune/save；build 使用 `fail-on-cache-miss: true`。编译内存问题见 0007/0009 记录。
+- **缓存注意**：第一次尝试在 prune 之前缓存 `TBuild/ThirdParty` 与 `TBuild/Libraries`，压缩包约 11.59 GB，超过 GitHub 免费 10 GB 配额，导致 build 恢复失败。现在 prepare 先 prune 再保存缓存（`Windows-x64-release-libs-pruned-...`），只保存清理后的依赖；实测缓存约 1.71 GB，build 可成功恢复。prepare 命中缓存时跳过 prepare/prune/save；build 使用 `fail-on-cache-miss: true`。编译内存问题见 0007/0009/0010 记录。
 - 产物保留 7 天；下载后保存到本地 `dist/`（已被 `.gitignore` 忽略）。
 - Windows 运行：解压 `Telegram-portable-x64.zip`，运行 `Telegram-portable-x64/Telegram.exe`。`TelegramForcePortable/` 是便携模式标记，账号数据保存在该目录；首次运行有 SmartScreen 未签名提示，属预期。
 
 ## 最近提交与构建
 
-- 最近变更记录：[20261215-0009 关闭 MSVC 批处理编译以避免 cl 堆耗尽](docs/changes/20261215-0009-disable-msvc-batching.md)
+- 最近变更记录：[20261215-0010 改用 Ninja Multi-Config 生成器规避 MSBuild 批处理内存问题](docs/changes/20261215-0010-ninja-generator.md)
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
-- 修复提交：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）与 0009 对应的新提交（用 `git log -1` 查看）。
-- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；最新运行待记录。
+- 修复提交：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）与 0010 对应的新提交（用 `git log -1` 查看）。
+- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；最新运行待记录。
 - 基线构建 run `49331923143` 已取消；不使用其产物。
 
 ## 待办与已知问题
 
-- [ ] 推送 `20261215-0009` 修复提交，确认门禁/扫描通过，build 恢复缓存并完成 Release 编译、打包成功。
+- [ ] 推送 `20261215-0010` 修复提交，确认门禁/扫描通过，Ninja 构建完成 Release 编译、打包成功。
 - [ ] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
 - [ ] 如构建耗时接近超时，评估裁剪缓存或拆分步骤的方案，并按流程记录。
 - [ ] 删除旧孤儿分支 `build/win64-portable`。

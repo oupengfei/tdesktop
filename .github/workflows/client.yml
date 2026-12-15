@@ -112,8 +112,8 @@ jobs:
             python3 scripts/ci/change_gate.py build-needed --base "$BASE" --head "$GITHUB_SHA"
           fi
 
-  build:
-    name: Build portable package (x64, Release)
+  prepare:
+    name: Prepare libraries (x64, Release)
     needs: [docs-gate, secret-scan, changes]
     if: needs.changes.outputs.build == 'true'
     runs-on: windows-latest
@@ -124,6 +124,7 @@ jobs:
         shell: cmd
 
     steps:
+
       - name: Clean up preinstalled software.
         shell: pwsh
         run: |
@@ -136,20 +137,17 @@ jobs:
           Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
           Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
           exit 0
-
       - name: Prepare directories.
         run: |
           mkdir %userprofile%\TBuild\Libraries
           mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
           echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
-
       - name: Checkout Telegram Desktop source.
         uses: actions/checkout@v7
         with:
           submodules: recursive
           path: ${{ env.TBUILD }}\tdesktop
-
       - name: Read required SDK version.
         shell: bash
         run: |
@@ -164,29 +162,125 @@ jobs:
 
           sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
 
+          echo "$(sha256sum $TBUILD/tdesktop/$PREPARE_PATH | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "$VC_TOOLSET" >> CACHE_KEY.txt
+          echo "$PREPARE_ARGS" >> CACHE_KEY.txt
+          echo "$SKIP_DUMPSYMS" >> CACHE_KEY.txt
+          echo "pruned-cache-v1" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
       - name: Native Tools Command Prompt.
         uses: Eden-CI/msvc-dev-cmd@master
         with:
           arch: x64
           sdk: ${{ env.SDK }}
           toolset: ${{ env.VC_TOOLSET }}
-
       - name: NuGet sources.
         run: |
           nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
           nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
-
+      - name: Restore libraries cache.
+        id: cache-libs
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.TBUILD }}\ThirdParty
+            ${{ env.TBUILD }}\Libraries
+          key: ${{ runner.os }}-x64-release-libs-pruned-${{ env.CACHE_KEY }}
       - name: Prepare libraries.
+        if: steps.cache-libs.outputs.cache-hit != 'true'
         run: |
           set CARGO_INCREMENTAL=0
           %TBUILD%\tdesktop\Telegram\build\prepare\win.bat %PREPARE_ARGS%
-
       - name: Free up disk space.
+        if: steps.cache-libs.outputs.cache-hit != 'true'
         shell: bash
         run: |
           bash "$TBUILD/tdesktop/Telegram/build/libraries_prune.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
           df -h "C:/" || true
+      - name: Save libraries cache.
+        if: success() && steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.TBUILD }}\ThirdParty
+            ${{ env.TBUILD }}\Libraries
+          key: ${{ runner.os }}-x64-release-libs-pruned-${{ env.CACHE_KEY }}
 
+  build:
+    name: Build portable package (x64, Release)
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 355
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+
+      - name: Clean up preinstalled software.
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+      - name: Prepare directories.
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+      - name: Checkout Telegram Desktop source.
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          path: ${{ env.TBUILD }}\tdesktop
+      - name: Read required SDK version.
+        shell: bash
+        run: |
+          set -e
+          DOCPATH=$TBUILD/tdesktop/docs/building-win.md
+          SDK="$(grep "SDK version" "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          if [ -z "$SDK" ]; then
+            echo "Could not parse the required SDK version from $DOCPATH"
+            exit 1
+          fi
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+
+          echo "$(sha256sum $TBUILD/tdesktop/$PREPARE_PATH | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "$VC_TOOLSET" >> CACHE_KEY.txt
+          echo "$PREPARE_ARGS" >> CACHE_KEY.txt
+          echo "$SKIP_DUMPSYMS" >> CACHE_KEY.txt
+          echo "pruned-cache-v1" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+      - name: Native Tools Command Prompt.
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: ${{ env.VC_TOOLSET }}
+      - name: NuGet sources.
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+      - name: Restore libraries cache.
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.TBUILD }}\ThirdParty
+            ${{ env.TBUILD }}\Libraries
+          key: ${{ runner.os }}-x64-release-libs-pruned-${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
       - name: Configure and build.
         run: |
           cd %TBUILD%\tdesktop\Telegram
@@ -199,8 +293,7 @@ jobs:
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
           if errorlevel 1 exit /b 1
-          cmake --build ..\out --config Release --target Telegram --parallel -- /p:CL_MPCount=2
-
+          cmake --build ..\out --config Release --target Telegram --parallel 1 -- /p:CL_MPCount=1
       - name: Package portable build.
         shell: pwsh
         run: |
@@ -233,7 +326,6 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath "$package\Telegram-portable-x64.zip" -Force
           $hash = (Get-FileHash "$package\Telegram-portable-x64.zip" -Algorithm SHA256).Hash.ToLower()
           Set-Content -Path "$package\SHA256SUMS.txt" -Value "$hash  Telegram-portable-x64.zip" -Encoding ascii
-
       - name: Upload artifact.
         uses: actions/upload-artifact@v7
         with:

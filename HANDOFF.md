@@ -34,7 +34,8 @@
 - 第四次 CI（run `49378965744`，commit `3f9fd7f`）：Docs gate/Secret scan/Decide build 通过，prepare 成功（Release 依赖已完整准备），但 build 在恢复缓存时失败。缓存压缩包 11,593,560,924 字节，超过免费 10 GB 缓存额度，GitHub caches API 返回 0，`fail-on-cache-miss` 导致 job 失败。修复见 `20261215-0005`。
 - 第五次 CI（run `49420907946`，commit `712df57`）：单 job 的 prepare 成功（2 小时 43 分），但 `Configure and build` 因 C: 盘空间耗尽失败（`No space left on device`）。原因是合并 job 时遗漏了上游的 `libraries_prune.sh` 清理步骤。修复见 `20261215-0006`。
 - 第六次 CI（run `49447801365`，commit `18ecebf`）：prepare 成功，prune 后 C: 剩 45 GB；`Configure and build` 在 Telegram.vcxproj 因 MSVC 并行编译 PCH 内存耗尽失败（`C3859`/`C1076`/`PCH: Unable to commit memory`）。修复见 `20261215-0007`。
-- 已改为只构建 `Telegram` 目标（同上游 release build.bat），并追加 `/p:CL_MPCount=2` 限制并行编译，job 超时调到 355 分钟；新的 CI 运行待推送后记录。
+- 第七次 CI（run `49476061934`，commit `bba22d2`）：prepare 成功（3 小时 04 分），prune 后 C: 剩 43 GB；`Configure and build` 运行 2 小时 27 分后仍出现 46 处 `C1060: compiler is out of heap space`，且整个 job 已接近 355 分钟上限。修复见 `20261215-0008`。
+- 已拆回独立的 prepare/build job：prepare 在 prune 后缓存依赖（仅缓存清理后的状态），build 恢复缓存后串行编译（`--parallel 1`、`/p:CL_MPCount=1`）；新的 CI 运行待推送后记录。
 - 尚无客户端功能改动，等待第一项具体需求。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
@@ -47,21 +48,21 @@
   - `Decide build`：非文档文件有改动或手动触发时为 `true`。
   - `Prepare libraries` / `Build portable package`：仅在前述检查通过且需要编译时运行。
 - 源码：直接构建本 fork 当前 commit；`BUILD-INFO.txt` 写入源仓库、commit SHA、workflow run。
-- **缓存注意**：曾尝试把 `TBuild/ThirdParty` 与 `TBuild/Libraries` 作为 actions/cache 在 prepare/build 之间传递；成功准备的缓存压缩包约 11.59 GB，超过 GitHub 免费 10 GB 配额，build 的 `fail-on-cache-miss` 因此失败。当前改为单个 Windows job 内顺序执行 prepare + configure + build（不依赖缓存），耗时数小时，job 超时 350 分钟。若后续要恢复缓存，必须把缓存压到 10 GB 以内并验证，同时记录变更。
+- **缓存注意**：第一次尝试在 prune 之前缓存 `TBuild/ThirdParty` 与 `TBuild/Libraries`，压缩包约 11.59 GB，超过 GitHub 免费 10 GB 配额，导致 build 恢复失败。现在 prepare 先执行 prune 再保存缓存（`Windows-x64-release-libs-pruned-...`），只保存清理后的依赖；build 用同一 key 恢复并串行编译。prepare 命中缓存时跳过 prepare/prune/save；build 使用 `fail-on-cache-miss: true`。若清理后缓存仍超限，或串行编译接近 job 超时，需按流程继续调整并记录。
 - 产物保留 7 天；下载后保存到本地 `dist/`（已被 `.gitignore` 忽略）。
 - Windows 运行：解压 `Telegram-portable-x64.zip`，运行 `Telegram-portable-x64/Telegram.exe`。`TelegramForcePortable/` 是便携模式标记，账号数据保存在该目录；首次运行有 SmartScreen 未签名提示，属预期。
 
 ## 最近提交与构建
 
-- 最近变更记录：[20261215-0007 限制编译并发以缓解 Release 构建内存耗尽](docs/changes/20261215-0007-limit-compiler-memory.md)
+- 最近变更记录：[20261215-0008 拆分 prepare/build 并缓存清理后的依赖，串行编译](docs/changes/20261215-0008-split-pruned-cache.md)
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
-- 修复提交：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）与 0007 对应的新提交（用 `git log -1` 查看）。
-- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` prepare 成功但缓存超限导致 build 失败；run `49420907946` prepare 成功但磁盘耗尽；run `49447801365` prepare 成功但 PCH 内存耗尽；最新运行待记录。
+- 修复提交：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）与 0008 对应的新提交（用 `git log -1` 查看）。
+- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060 内存失败；最新运行待记录。
 - 基线构建 run `49331923143` 已取消；不使用其产物。
 
 ## 待办与已知问题
 
-- [ ] 推送 `20261215-0007` 修复提交，确认门禁/扫描通过，单 job 内完成 Release prepare、清理、编译、打包成功（耗时数小时）。
+- [ ] 推送 `20261215-0008` 修复提交，确认门禁/扫描通过，prepare 保存清理后的缓存且 build 恢复成功，串行编译打包成功（耗时数小时）。
 - [ ] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
 - [ ] 如构建耗时接近超时，评估裁剪缓存或拆分步骤的方案，并按流程记录。
 - [ ] 删除旧孤儿分支 `build/win64-portable`。

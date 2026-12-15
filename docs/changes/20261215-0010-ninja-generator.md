@@ -20,7 +20,12 @@
   - 日志 11 处 `C1060`、216 处 `C3859`/`C1076`，出现 `PCH: Unable to commit memory across file map`，失败集中在多个源文件同时刻；
   - 说明仅关闭 MSVC 批处理仍不足以避免该 runner 上的 PCH 内存失败，改用 Ninja 改变构建器层的行为。
 - 本地检查：YAML 解析通过；门禁单元测试 12/12 通过；当前树 gitleaks 扫描通过；本地逐提交门禁（提交后）通过。
-- 修复后的 CI 运行：待推送后补写 run ID、结果和产物哈希。
+- 修复后的 CI 运行：**run `49612209233` 成功**（commit `b11055e`）。
+  - prepare 命中缓存（18:14–18:30，约 16 分钟），build 18:30–20:55（约 2 小时 25 分）。
+  - artifact：`Telegram-portable-x64`（ID `16930110909`，91,851,835 字节）。
+  - 本地校验：PE32+ x86-64；`BUILD-INFO.txt` 显示 `Config: Release, x64, MSVC toolset 14.44`、源 commit `b11055eb8894cc534103a51281c1778787f6caab`；`TelegramForcePortable/` 空目录存在；`Telegram.exe` 278,222,336 字节；zip SHA256 `09d551cd5d1ef0ba47e0f9e661883b6c8b2a1a30503d93ec5f798f2d335d2c84`；`SHA256SUMS.txt` 校验 OK。
+  - 产物已保存在本地 `dist/Telegram-portable-x64.zip`（并解压到 `dist/Telegram-portable-x64/`）。未签名；不含 `Updater.exe`（自动更新关闭）。
+  - 旧孤儿分支 `build/win64-portable` 已删除。
 
 ## 影响与回滚
 

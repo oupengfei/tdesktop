@@ -23,7 +23,7 @@
 6. 本机没有 `gh` CLI；使用 `.secrets/gh-token` + GitHub REST API 查询运行、下载 artifact。创建/推送 commit 用 git 即可。
 7. 本地不编译，不安装/调用 Visual Studio 或 cmake。
 
-## 当前状态（2026-12-15）
+## 当前状态（2026-12-16）
 
 - 已建立治理流程、文档门禁、凭据扫描与 `custom/win64` 构建工作流；该变更的对应记录见下方“最近变更”。
 - 已删除本分支上的全部上游 workflow 文件，只保留 `.github/workflows/client.yml`，避免 push 到 `custom/win64` 时误触发上游构建/测试。
@@ -37,7 +37,8 @@
 - 第七次 CI（run `49476061934`，commit `bba22d2`）：prepare 成功（3 小时 04 分），prune 后 C: 剩 43 GB；`Configure and build` 运行 2 小时 27 分后仍出现 46 处 `C1060: compiler is out of heap space`，且整个 job 已接近 355 分钟上限。修复见 `20261215-0008`。
 - 第八次 CI（run `49532806473`，commit `51573f6`）：拆分方案生效——prepare 成功并保存清理后缓存（GitHub cache 约 1.71 GB），build 成功恢复缓存；但串行编译约 2 小时 31 分后仍出现 46 处 `C1060`，日志显示 `/MP` 批次内 cl 进程堆耗尽。修复见 `20261215-0009`。
 - 第九次 CI（run `49585586843`，commit `ed6c4d0`）：prepare 命中缓存成功（约 12 分钟），build 恢复缓存成功；关闭 `/MP` 后仍出现 11 处 `C1060` 和 216 处 `C3859`/`C1076`（PCH 无法提交内存）。修复见 `20261215-0010`。
-- 已改用 Ninja Multi-Config 生成器（上游 win.yml 支持的矩阵项），每个源文件独立 cl 编译，`--parallel 2`；新的 CI 运行待推送后记录。
+- **第十次 CI（run `49612209233`，commit `b11055e`）成功**：改用 Ninja Multi-Config 生成器后，prepare 命中缓存（约 16 分钟），build 编译打包成功（约 2 小时 25 分）。产物已下载并校验（详见“最近提交与构建”）。
+- 当前没有构建阻塞项；新增客户端功能修改可直接按流程进行。
 - 尚无客户端功能改动，等待第一项具体需求。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
@@ -56,18 +57,21 @@
 
 ## 最近提交与构建
 
-- 最近变更记录：[20261215-0010 改用 Ninja Multi-Config 生成器规避 MSBuild 批处理内存问题](docs/changes/20261215-0010-ninja-generator.md)
+- 最近变更记录：[20261215-0010 改用 Ninja Multi-Config 生成器规避 MSBuild 批处理内存问题](docs/changes/20261215-0010-ninja-generator.md)（最终 CI 运行与产物校验详见该记录）
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
-- 修复提交：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）与 0010 对应的新提交（用 `git log -1` 查看）。
-- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；最新运行待记录。
+- 修复提交历史（按时间）：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）、`b11055e`（Ninja 生成器）；本文档校验提交见 `git log -1`。
+- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；run `49612209233` **成功**。
 - 基线构建 run `49331923143` 已取消；不使用其产物。
+- 最新成功构建：run `49612209233`，artifact `Telegram-portable-x64`（ID `16930110909`），源 commit `b11055eb8894cc534103a51281c1778787f6caab`。
+- 本地产物：`dist/Telegram-portable-x64.zip`（SHA256 `09d551cd5d1ef0ba47e0f9e661883b6c8b2a1a30503d93ec5f798f2d335d2c84`，已用 `SHA256SUMS.txt` 校验）与解压目录 `dist/Telegram-portable-x64/`（PE32+ x86-64，Release，未签名，无 `Updater.exe`）。
+- 旧孤儿分支 `build/win64-portable` 已删除；本 fork 当前只保留 `custom/win64` 工作分支和 `dev` 上游参照。
 
 ## 待办与已知问题
 
-- [ ] 推送 `20261215-0010` 修复提交，确认门禁/扫描通过，Ninja 构建完成 Release 编译、打包成功。
-- [ ] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
-- [ ] 如构建耗时接近超时，评估裁剪缓存或拆分步骤的方案，并按流程记录。
-- [ ] 删除旧孤儿分支 `build/win64-portable`。
+- [x] 推送 `20261215-0010` 修复提交，确认门禁/扫描通过，Ninja 构建完成 Release 编译、打包成功。
+- [x] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
+- [x] 删除旧孤儿分支 `build/win64-portable`。
+- [ ] 下一次客户端功能需求到来时按 `docs/PROCESS.md` 执行（先写变更记录、更新本文，再提交推送）。
 - [ ] （可选，需在 GitHub 网页操作）为 `custom/win64` 开启分支保护并启用 secret scanning / push protection。
 - [ ] （建议）构建稳定后吊销此前在对话中暴露的 PAT，并重新生成仅用于本地操作的 token。
 

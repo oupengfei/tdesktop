@@ -4491,6 +4491,10 @@ FullMsgId ApiWrap::copyProtectedMessages(
 		FnMut<void()> &&successCallback,
 		Fn<void(const MessageIdsList&)> sentCallback) {
 	struct Batch {
+		explicit Batch(SendAction action)
+		: action(std::move(action)) {
+		}
+
 		std::vector<FullMsgId> items;
 		int index = 0;
 		PeerId dest = 0;
@@ -4514,13 +4518,12 @@ FullMsgId ApiWrap::copyProtectedMessages(
 		return {};
 	}
 	const auto dest = action.history->peer->id;
-	const auto batch = std::make_shared<Batch>();
+	const auto batch = std::make_shared<Batch>(std::move(action));
 	batch->items.reserve(items.size());
 	for (const auto &item : items) {
 		batch->items.push_back(item->fullId());
 	}
 	batch->dest = dest;
-	batch->action = action;
 	batch->options = options;
 	batch->success = std::move(successCallback);
 	batch->sent = std::move(sentCallback);

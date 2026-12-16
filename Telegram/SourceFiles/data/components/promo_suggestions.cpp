@@ -28,19 +28,6 @@ using UserIds = std::vector<UserId>;
 constexpr auto kTopPromotionInterval = TimeId(60 * 60);
 constexpr auto kTopPromotionMinDelay = TimeId(10);
 
-[[nodiscard]] CustomSuggestion CustomFromTL(
-		not_null<Main::Session*> session,
-		const MTPPendingSuggestion &r) {
-	return CustomSuggestion({
-		.suggestion = qs(r.data().vsuggestion()),
-		.title = Api::ParseTextWithEntities(session, r.data().vtitle()),
-		.description = Api::ParseTextWithEntities(
-			session,
-			r.data().vdescription()),
-		.url = qs(r.data().vurl()),
-	});
-}
-
 } // namespace
 
 PromoSuggestions::PromoSuggestions(
@@ -136,26 +123,11 @@ void PromoSuggestions::refreshTopPromotion() {
 					|= _dismissedSuggestions.emplace(qs(suggestion)).second;
 			}
 
-			if (const auto peer = data.vpeer()) {
-				const auto peerId = peerFromMTP(*peer);
-				const auto history = _session->data().history(peerId);
-				setTopPromoted(
-					history,
-					data.vpsa_type().value_or_empty(),
-					data.vpsa_message().value_or_empty());
-			} else {
-				setTopPromoted(nullptr, QString(), QString());
-			}
+			setTopPromoted(nullptr, QString(), QString());
 
 			auto changedCustom = false;
-			auto custom = data.vcustom_pending_suggestion()
-				? std::make_optional(
-					CustomFromTL(
-						_session,
-						*data.vcustom_pending_suggestion()))
-				: std::nullopt;
-			if (_custom != custom) {
-				_custom = std::move(custom);
+			if (_custom) {
+				_custom = std::nullopt;
 				changedCustom = true;
 			}
 

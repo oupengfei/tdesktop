@@ -299,26 +299,15 @@ HistoryItem *SponsoredMessages::injectItem(
 	return entryIt->item.get();
 }
 
-bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
-	if (history->peer->isChannel()) {
-		return true;
-	} else if (const auto user = history->peer->asUser()) {
-		return user->isBot();
-	}
+bool SponsoredMessages::canHaveFor(not_null<History*>) const {
 	return false;
 }
 
-bool SponsoredMessages::canHaveFor(not_null<HistoryItem*> item) const {
-	return item->history()->peer->isBroadcast()
-		&& item->isRegular();
+bool SponsoredMessages::canHaveFor(not_null<HistoryItem*>) const {
+	return false;
 }
 
-bool SponsoredMessages::isTopBarFor(not_null<History*> history) const {
-	if (peerIsUser(history->peer->id)) {
-		if (const auto user = history->peer->asUser()) {
-			return user->isBot();
-		}
-	}
+bool SponsoredMessages::isTopBarFor(not_null<History*>) const {
 	return false;
 }
 
@@ -496,25 +485,8 @@ void SponsoredMessages::parseForVideo(
 }
 
 SponsoredForNews SponsoredMessages::parseForNews(
-		const MTPmessages_sponsoredMessages &list) const {
-	return list.match([&](const MTPDmessages_sponsoredMessages &data) {
-		_session->data().processUsers(data.vusers());
-		_session->data().processChats(data.vchats());
-
-		const auto &messages = data.vmessages().v;
-		const auto postsBetween = data.vposts_between().value_or_empty();
-		auto result = SponsoredForNews{
-			.firstAfter = data.vfirst_after_posts().value_or(postsBetween),
-			.postsBetween = postsBetween,
-		};
-		result.list.reserve(messages.size());
-		for (const auto &message : messages) {
-			result.list.push_back(parseMessage(message));
-		}
-		return result;
-	}, [](const MTPDmessages_sponsoredMessagesEmpty &) {
-		return SponsoredForNews();
-	});
+		const MTPmessages_sponsoredMessages &) const {
+	return {};
 }
 
 SponsoredForVideo SponsoredMessages::prepareForVideo(

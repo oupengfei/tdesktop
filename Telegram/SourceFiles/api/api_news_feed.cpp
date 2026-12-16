@@ -355,23 +355,10 @@ void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
 	if (_adsRequestId || _adsFinished || !_query.isEmpty()) {
 		return;
 	}
-	using Flag = MTPfeed_getSponsoredMessages::Flag;
-	_adsRequestId = _api.request(MTPfeed_GetSponsoredMessages(
-		MTP_flags((_type == NewsFeedType::ForYou) ? Flag::f_for_you : Flag())
-	)).done([=](const MTPmessages_SponsoredMessages &result) {
-		_adsRequestId = 0;
-		auto batch = _session->sponsoredMessages().parseForNews(result);
-		if (batch.list.empty()) {
-			_adsFinished = true;
-		}
-		done(std::move(batch));
-	}).fail([=](const MTP::Error &error) {
-		_adsRequestId = 0;
-		_adsFinished = true;
-		if (!CloseNewsOnError(_session, error)) {
-			done(Data::SponsoredForNews());
-		}
-	}).handleAllErrors().send();
+	_adsFinished = true;
+	if (done) {
+		done(Data::SponsoredForNews());
+	}
 }
 
 bool NewsFeed::loading() const {

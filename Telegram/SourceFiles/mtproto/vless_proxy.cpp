@@ -282,7 +282,7 @@ void VlessProxy::startup() {
 		return;
 	}
 
-	const auto started = StartCore(*node, _job);
+	auto started = StartCore(*node, _job);
 	_error = started.error;
 	if (!started.port) {
 		vless.mode = VlessData::Mode::Official;
@@ -409,7 +409,7 @@ bool VlessProxy::activateNode(const QString &id) {
 		return true;
 	}
 
-	const auto started = StartCore(*node, _job);
+	auto started = StartCore(*node, _job);
 	if (!started.process) {
 		_error = started.error;
 		notifyChanges();

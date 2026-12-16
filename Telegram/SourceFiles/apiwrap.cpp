@@ -77,6 +77,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_histories.h"
 #include "data/data_history_messages.h"
 #include "data/data_media_types.h"
+#include "storage/file_download.h"
+#include "history/history_item.h"
+#include "data/data_photo_media.h"
+#include "data/data_photo.h"
+#include "data/data_file_origin.h"
+#include "data/data_document.h"
+#include "base/base_file_utilities.h"
 #include "data/data_message_reaction_id.h"
 #include "data/data_premium_limits.h"
 #include "data/data_saved_messages.h"
@@ -119,6 +126,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+
+#include <variant>
 
 namespace {
 
@@ -138,6 +150,17 @@ constexpr auto kStatsSessionKillTimeout = 10 * crl::time(1000);
 using PhotoFileLocationId = Data::PhotoFileLocationId;
 using DocumentFileLocationId = Data::DocumentFileLocationId;
 using UpdatedFileReferences = Data::UpdatedFileReferences;
+
+[[nodiscard]] bool IsProtectedNoForwardsItem(
+		not_null<HistoryItem*> item) {
+	return item->hasNoForwardsFlag()
+		|| item->history()->peer->hasNoForwardsFlag();
+}
+
+[[nodiscard]] QString ProtectedForwardTempDirectory(
+		not_null<Main::Session*> session) {
+	return session->local().tempDirectory() + u"protected_forward/"_q;
+}
 
 [[nodiscard]] bool ShouldSkipPlainDraftCloudSave(
 		not_null<Main::Session*> session,
@@ -263,6 +286,13 @@ TimeId UnixtimeFromMsgId(mtpMsgId msgId) {
 
 } // namespace Api
 
+struct ApiWrap::ProtectedForwardJob {
+	std::unique_ptr<FileLoader> loader;
+	Fn<void()> succeed;
+	Fn<void()> fail;
+	bool finished = false;
+};
+
 ApiWrap::ApiWrap(not_null<Main::Session*> session)
 : MTP::Sender(&session->account().mtp())
 , _session(session)
@@ -313,6 +343,7 @@ ApiWrap::ApiWrap(not_null<Main::Session*> session)
 , _shareThemes(std::make_unique<Api::ShareThemes>(this))
 , _botInfoLocalizations(
 	std::make_unique<Api::BotInfoLocalizations>()) {
+	QDir(ProtectedForwardTempDirectory(session)).removeRecursively();
 	crl::on_main(session, [=] {
 		// You can't use _session->lifetime() in the constructor,
 		// only queued, because it is not constructed yet.
@@ -4131,6 +4162,77 @@ FullMsgId ApiWrap::forwardMessages(
 		draft.items,
 		draft.options);
 
+	if (ranges::any_of(draft.items, &IsProtectedNoForwardsItem)) {
+		auto plain = HistoryItemsList();
+		auto protectedItems = HistoryItemsList();
+		for (const auto &item : draft.items) {
+			if (IsProtectedNoForwardsItem(item)) {
+				protectedItems.push_back(item);
+			} else {
+				plain.push_back(item);
+			}
+		}
+		if (plain.empty()) {
+			return copyProtectedMessages(
+				std::move(protectedItems),
+				action,
+				draft.options,
+				std::move(successCallback),
+				std::move(sentCallback));
+		}
+		struct Groups {
+			int left = 2;
+			FnMut<void()> callback;
+		};
+		const auto groups = successCallback
+			? std::make_shared<Groups>()
+			: nullptr;
+		if (groups) {
+			groups->callback = std::move(successCallback);
+		}
+		const auto groupDone = [groups] {
+			if (groups && !--groups->left && groups->callback) {
+				groups->callback();
+			}
+		};
+		const auto firstProtected = IsProtectedNoForwardsItem(
+			draft.items.front());
+		auto plainId = FullMsgId();
+		auto protectedId = FullMsgId();
+		if (groups) {
+			plainId = forwardMessages(
+				Data::ResolvedForwardDraft{
+					.items = std::move(plain),
+					.options = draft.options,
+				},
+				action,
+				FnMut<void()>(groupDone),
+				sentCallback);
+			protectedId = copyProtectedMessages(
+				std::move(protectedItems),
+				action,
+				draft.options,
+				FnMut<void()>(groupDone),
+				sentCallback);
+		} else {
+			plainId = forwardMessages(
+				Data::ResolvedForwardDraft{
+					.items = std::move(plain),
+					.options = draft.options,
+				},
+				action,
+				nullptr,
+				sentCallback);
+			protectedId = copyProtectedMessages(
+				std::move(protectedItems),
+				action,
+				draft.options,
+				nullptr,
+				sentCallback);
+		}
+		return firstProtected ? protectedId : plainId;
+	}
+
 	const auto collected = CollectForwardRanges(draft.items);
 	if (collected.empty()) {
 		if (successCallback) {
@@ -4379,6 +4481,322 @@ FullMsgId ApiWrap::forwardMessages(
 		sendAccumulated();
 	}
 	_session->data().sendHistoryChangeNotifications();
+	return localId;
+}
+
+FullMsgId ApiWrap::copyProtectedMessages(
+		HistoryItemsList items,
+		SendAction action,
+		Data::ForwardOptions options,
+		FnMut<void()> &&successCallback,
+		Fn<void(const MessageIdsList&)> sentCallback) {
+	struct Batch {
+		std::vector<FullMsgId> items;
+		int index = 0;
+		PeerId dest = 0;
+		SendAction action;
+		Data::ForwardOptions options = Data::ForwardOptions::PreserveInfo;
+		FnMut<void()> success;
+		Fn<void(const MessageIdsList&)> sent;
+		MessageIdsList ids;
+		MsgId firstId = 0;
+		bool failed = false;
+		bool finished = false;
+		std::shared_ptr<Fn<void()>> advance;
+	};
+	if (items.empty()) {
+		if (sentCallback) {
+			sentCallback({});
+		}
+		if (successCallback) {
+			successCallback();
+		}
+		return {};
+	}
+	const auto dest = action.history->peer->id;
+	const auto batch = std::make_shared<Batch>();
+	batch->items.reserve(items.size());
+	for (const auto &item : items) {
+		batch->items.push_back(item->fullId());
+	}
+	batch->dest = dest;
+	batch->action = action;
+	batch->options = options;
+	batch->success = std::move(successCallback);
+	batch->sent = std::move(sentCallback);
+
+	const auto advance = std::make_shared<Fn<void()>>();
+	batch->advance = advance;
+	const auto weakBatch = std::weak_ptr<Batch>(batch);
+	const auto weakAdvance = std::weak_ptr<Fn<void()>>(advance);
+
+	*advance = [=] {
+		const auto batch = weakBatch.lock();
+		if (!batch || batch->finished) {
+			return;
+		}
+		if (batch->index >= int(batch->items.size())) {
+			batch->finished = true;
+			crl::on_main(&session(), [batch] {
+				if (batch->sent) {
+					batch->sent(batch->ids);
+				}
+				if (!batch->failed && batch->success) {
+					batch->success();
+				}
+			});
+			return;
+		}
+		const auto first = (batch->index == 0);
+		const auto itemId = batch->items[batch->index++];
+		const auto item = session().data().message(itemId);
+		if (!item) {
+			if (const auto show = ShowForPeer(batch->action.history->peer)) {
+				show->showToast(tr::lng_cant_do_this(tr::now));
+			}
+			batch->failed = true;
+			if (const auto advance = weakAdvance.lock()) {
+				(*advance)();
+			}
+			return;
+		}
+		const auto id = startProtectedCopy(
+			item,
+			batch->action,
+			batch->options,
+			[batch, weakAdvance](bool ok, MsgId localId) {
+				if (ok && localId) {
+					batch->ids.push_back(FullMsgId(
+						batch->dest,
+						localId));
+				} else if (!ok) {
+					batch->failed = true;
+				}
+				if (const auto advance = weakAdvance.lock()) {
+					(*advance)();
+				}
+			});
+		if (id && (first || !batch->firstId)) {
+			batch->firstId = id;
+		}
+	};
+	(*advance)();
+	return FullMsgId(dest, batch->firstId);
+}
+
+MsgId ApiWrap::startProtectedCopy(
+		not_null<HistoryItem*> item,
+		SendAction action,
+		Data::ForwardOptions options,
+		Fn<void(bool, MsgId)> done) {
+	const auto fail = [=] {
+		if (const auto show = ShowForPeer(action.history->peer)) {
+			show->showToast(tr::lng_cant_do_this(tr::now));
+		}
+		done(false, MsgId(0));
+	};
+	if (item->isService()) {
+		fail();
+		return MsgId(0);
+	}
+	const auto media = item->media();
+	const auto webpage = media && media->webpage();
+	const auto photo = (media && !webpage) ? media->photo() : nullptr;
+	const auto document = (media && !webpage) ? media->document() : nullptr;
+	if (media && !webpage && !photo && !document) {
+		fail();
+		return MsgId(0);
+	} else if ((photo || document)
+		&& (item->forbidsSaving()
+			|| (media && media->ttlSeconds() > 0))) {
+		fail();
+		return MsgId(0);
+	}
+	auto copyAction = action;
+	copyAction.clearDraft = false;
+	copyAction.generateLocal = true;
+	if (!photo && !document) {
+		const auto text = item->originalText();
+		if (text.text.isEmpty()) {
+			fail();
+			return MsgId(0);
+		}
+		auto message = MessageToSend(copyAction);
+		message.textWithTags = TextWithTags{
+			text.text,
+			TextUtilities::ConvertEntitiesToTextTags(text.entities),
+		};
+		const auto localId = _session->data().nextLocalMessageId();
+		sendMessage(std::move(message), localId);
+		done(true, localId);
+		return localId;
+	}
+
+	const auto localId = _session->data().nextLocalMessageId();
+	auto caption = TextWithTags();
+	if (options != Data::ForwardOptions::NoNamesAndCaptions) {
+		const auto text = item->originalText();
+		caption = TextWithTags{
+			text.text,
+			TextUtilities::ConvertEntitiesToTextTags(text.entities),
+		};
+	}
+	const auto isPhoto = (photo != nullptr);
+	const auto sourceName = isPhoto
+		? u"photo.jpg"_q
+		: document->filename();
+	auto fileName = base::FileNameFromUserString(sourceName);
+	if (fileName.isEmpty()) {
+		fileName = u"file"_q;
+	}
+	const auto directory = ProtectedForwardTempDirectory(_session)
+		+ QString::number(base::RandomValue<uint64>(), 16);
+	if (!QDir().mkpath(directory)) {
+		fail();
+		return MsgId(0);
+	}
+	const auto filepath = directory + u"/"_q + fileName;
+	auto temporaryPath = std::shared_ptr<const QString>(
+		new QString(filepath),
+		[directory](const QString *path) {
+			QDir(directory).removeRecursively();
+			delete path;
+		});
+	const auto displayName = document ? document->filename() : QString();
+	const auto type = isPhoto ? SendMediaType::Photo : SendMediaType::File;
+	const auto spoiler = media && media->hasSpoiler();
+
+	const auto scheduleUpload = [=] {
+		if (!QFileInfo(filepath).isFile()
+			|| QFileInfo(filepath).size() <= 0) {
+			fail();
+			return;
+		}
+		const auto to = FileLoadTaskOptions(copyAction);
+		_fileLoader->addTask(std::make_unique<FileLoadTask>(
+			FileLoadTask::Args{
+				.session = &session(),
+				.filepath = filepath,
+				.content = QByteArray(),
+				.information = nullptr,
+				.videoCover = nullptr,
+				.type = type,
+				.to = to,
+				.caption = caption,
+				.spoiler = spoiler,
+				.album = nullptr,
+				.forceFile = false,
+				.sendLargePhotos = false,
+				.animationJob = nullptr,
+				.animationAsGif = true,
+				.archive = nullptr,
+				.idOverride = 0,
+				.displayName = displayName,
+				.temporaryPath = temporaryPath,
+				.localMessageId = localId,
+			}));
+		done(true, localId);
+	};
+
+	if (document) {
+		const auto localPath = document->filepath(true);
+		if (!localPath.isEmpty() && QFileInfo(localPath).isFile()) {
+			if (!QFile::copy(localPath, filepath)) {
+				fail();
+				return MsgId(0);
+			}
+			scheduleUpload();
+			return localId;
+		}
+	} else if (const auto mediaView = photo->activeMediaView()) {
+		const auto bytes = mediaView->imageBytes(Data::PhotoSize::Large);
+		if (!bytes.isEmpty()) {
+			auto file = QFile(filepath);
+			if (!file.open(QIODevice::WriteOnly)
+				|| file.write(bytes) != bytes.size()
+				|| !file.flush()) {
+				fail();
+				return MsgId(0);
+			}
+			file.close();
+			scheduleUpload();
+			return localId;
+		}
+	}
+
+	const auto location = isPhoto
+		? photo->downloadLocation()
+		: document->downloadLocation();
+	const auto size = isPhoto
+		? photo->imageByteSize(Data::PhotoSize::Large)
+		: document->size;
+	const auto supported = std::holds_alternative<StorageFileLocation>(
+		location.data)
+		|| std::holds_alternative<PlainUrlLocation>(location.data)
+		|| std::holds_alternative<InMemoryLocation>(location.data);
+	if (!location.valid() || !supported || size <= 0) {
+		fail();
+		return MsgId(0);
+	}
+	auto loader = CreateFileLoader(
+		&session(),
+		location,
+		Data::FileOrigin(item->fullId()),
+		filepath,
+		size,
+		size,
+		UnknownFileLocation,
+		LoadToFileOnly,
+		LoadFromCloudOrLocal,
+		false,
+		0);
+	if (!loader) {
+		fail();
+		return MsgId(0);
+	}
+	auto job = std::make_shared<ProtectedForwardJob>();
+	job->loader = std::move(loader);
+	job->succeed = scheduleUpload;
+	job->fail = fail;
+	const auto weak = std::weak_ptr<ProtectedForwardJob>(job);
+	const auto finish = [this, weak](bool success) {
+		const auto job = weak.lock();
+		if (!job || job->finished) {
+			return;
+		}
+		job->finished = true;
+		crl::on_main(&session(), [this, weak, success] {
+			const auto job = weak.lock();
+			if (!job) {
+				return;
+			}
+			auto succeed = std::move(job->succeed);
+			auto fail = std::move(job->fail);
+			const auto i = ranges::find(
+				_protectedForwardJobs,
+				job.get(),
+				[](const auto &value) { return value.get(); });
+			if (i != _protectedForwardJobs.end()) {
+				_protectedForwardJobs.erase(i);
+			}
+			if (success) {
+				if (succeed) {
+					succeed();
+				}
+			} else if (fail) {
+				fail();
+			}
+		});
+	};
+	_protectedForwardJobs.push_back(job);
+	job->loader->updates(
+	) | rpl::on_next_error_done([=] {
+	}, [=](FileLoader::Error) {
+		finish(false);
+	}, [=] {
+		finish(true);
+	}, job->loader->lifetime());
+	job->loader->start();
 	return localId;
 }
 

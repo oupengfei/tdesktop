@@ -190,6 +190,12 @@ int PhotoData::imageByteSize(PhotoSize size) const {
 	return _images[validSizeIndex(size)].byteSize;
 }
 
+DownloadLocation PhotoData::downloadLocation() const {
+	return location(
+		static_cast<PhotoSize>(validSizeIndex(PhotoSize::Large))
+	).file();
+}
+
 bool PhotoData::displayLoading() const {
 	const auto index = PhotoSizeIndex(PhotoSize::Large);
 	if (const auto loader = _images[index].loader.get()) {

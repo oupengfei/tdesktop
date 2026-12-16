@@ -324,6 +324,7 @@ public:
 	[[nodiscard]] bool inappPlaybackFailed() const;
 	[[nodiscard]] int videoPreloadPrefix() const;
 	[[nodiscard]] StorageFileLocation videoPreloadLocation() const;
+	[[nodiscard]] DownloadLocation downloadLocation() const;
 
 	DocumentId id = 0;
 	int64 size = 0;

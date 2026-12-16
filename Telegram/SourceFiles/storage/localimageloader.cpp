@@ -523,7 +523,8 @@ FileLoadTask::FileLoadTask(Args &&args)
 , _animationJob(std::move(args.animationJob))
 , _animationAsGif(args.animationAsGif)
 , _archive(std::move(args.archive))
-, _temporaryPath(std::move(args.temporaryPath)) {
+, _temporaryPath(std::move(args.temporaryPath))
+, _localMessageId(args.localMessageId) {
 	Expects(_to.options.scheduled
 		|| _to.options.shortcutId
 		|| !_to.replaceMediaOf
@@ -726,6 +727,7 @@ void FileLoadTask::process(ProcessArgs &&args) {
 		.album = _album,
 	});
 	_result->temporaryPath = _temporaryPath;
+	_result->localMessageId = _localMessageId;
 	if (const auto cover = _videoCover.get()) {
 		cover->process();
 		if (const auto &result = cover->peekResult()) {

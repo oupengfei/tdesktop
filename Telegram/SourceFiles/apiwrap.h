@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_common.h"
 #include "base/timer.h"
+#include "data/data_types.h"
 #include "data/stickers/data_stickers_set.h"
 #include "mtproto/sender.h"
 
@@ -550,6 +551,8 @@ public:
 		PeerId fromPeerId);
 
 private:
+	struct ProtectedForwardJob;
+
 	struct MessageDataRequest {
 		using Callbacks = std::vector<Fn<void()>>;
 
@@ -577,6 +580,17 @@ private:
 	};
 
 	void setupSupportMode();
+	[[nodiscard]] FullMsgId copyProtectedMessages(
+		HistoryItemsList items,
+		SendAction action,
+		Data::ForwardOptions options,
+		FnMut<void()> &&successCallback,
+		Fn<void(const MessageIdsList&)> sentCallback);
+	[[nodiscard]] MsgId startProtectedCopy(
+		not_null<HistoryItem*> item,
+		SendAction action,
+		Data::ForwardOptions options,
+		Fn<void(bool, MsgId)> done);
 	void refreshDialogsLoadBlocked();
 	void updateDialogsOffset(
 		Data::Folder *folder,
@@ -857,6 +871,7 @@ private:
 	rpl::event_stream<SendAction> _sendActions;
 
 	std::unique_ptr<TaskQueue> _fileLoader;
+	std::vector<std::shared_ptr<ProtectedForwardJob>> _protectedForwardJobs;
 	base::flat_map<uint64, std::shared_ptr<SendingAlbum>> _sendingAlbums;
 
 	base::flat_set<not_null<const Data::ForumTopic*>> _updateNotifyTopics;

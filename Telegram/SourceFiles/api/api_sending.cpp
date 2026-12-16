@@ -1181,7 +1181,9 @@ struct ConfirmedLocalFile {
 		file->to.peer,
 		(isEditing
 			? file->to.replaceMediaOf
-			: session->data().nextLocalMessageId()));
+			: (file->localMessageId
+				? file->localMessageId
+				: session->data().nextLocalMessageId())));
 	const auto welcomeTemplate = file->to.options.welcomeTemplate;
 	if (const auto album = welcomeTemplate ? nullptr : file->album.lock()) {
 		const auto it = ranges::find(

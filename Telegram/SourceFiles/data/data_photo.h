@@ -138,6 +138,8 @@ public:
 	[[nodiscard]] std::optional<QSize> size(Data::PhotoSize size) const;
 	[[nodiscard]] int imageByteSize(Data::PhotoSize size) const;
 
+	[[nodiscard]] DownloadLocation downloadLocation() const;
+
 	[[nodiscard]] bool hasVideo() const;
 	[[nodiscard]] bool hasVideoSmall() const;
 	void loadVideo(Data::PhotoSize size, Data::FileOrigin origin);

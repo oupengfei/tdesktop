@@ -219,6 +219,7 @@ struct FilePrepareResult {
 	PreparedPhotoThumbs photoThumbs;
 	TextWithTags caption;
 	bool spoiler = false;
+	MsgId localMessageId = 0;
 	bool forceFile = false;
 	std::shared_ptr<Media::Encode::VideoSource> videoSource;
 	crl::time videoCoverOffset = 0;
@@ -275,6 +276,7 @@ public:
 		uint64 idOverride = 0;
 		QString displayName;
 		std::shared_ptr<const QString> temporaryPath;
+		MsgId localMessageId = 0;
 	};
 
 	struct VoiceArgs {
@@ -353,6 +355,7 @@ private:
 	bool _animationAsGif = true;
 	std::shared_ptr<Ui::PreparedFileArchive> _archive;
 	std::shared_ptr<const QString> _temporaryPath;
+	MsgId _localMessageId = 0;
 
 	std::shared_ptr<FilePrepareResult> _result;
 

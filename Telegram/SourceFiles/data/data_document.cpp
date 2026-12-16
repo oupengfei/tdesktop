@@ -1013,6 +1013,24 @@ PhotoData *DocumentData::goodThumbnailPhoto() const {
 	return _goodThumbnailPhoto;
 }
 
+DownloadLocation DocumentData::downloadLocation() const {
+	if (hasWebLocation()) {
+		return DownloadLocation{ _urlLocation };
+	} else if (!_access && !_url.isEmpty()) {
+		return DownloadLocation{ PlainUrlLocation{ _url } };
+	}
+	return DownloadLocation{
+		StorageFileLocation(
+			_dc,
+			session().userId(),
+			MTP_inputDocumentFileLocation(
+				MTP_long(id),
+				MTP_long(_access),
+				MTP_bytes(_fileReference),
+				MTP_string()))
+	};
+}
+
 Storage::Cache::Key DocumentData::bigFileBaseCacheKey() const {
 	return hasRemoteLocation()
 		? StorageFileLocation(

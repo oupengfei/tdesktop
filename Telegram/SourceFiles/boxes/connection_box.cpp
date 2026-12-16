@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/connection_box.h"
+#include "boxes/vless_proxy_box.h"
 
 #include "base/qt/qt_key_modifiers.h"
 #include "base/call_delayed.h"
@@ -20,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mtproto/web_proxy/web_proxy_transport.h"
 #include "mtproto/facade.h"
+#include "mtproto/vless_proxy.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/proxy_check.h"
 #include "qr/qr_generate.h"
@@ -686,7 +688,13 @@ protected:
 	void keyPressEvent(QKeyEvent *e) override;
 
 private:
+	enum class Mode {
+		Official,
+		Vless,
+	};
+
 	void setupContent();
+	void refreshMode();
 	void setupTopButton();
 	void createNoRowsLabel();
 	void addNewProxy();
@@ -712,7 +720,9 @@ private:
 	not_null<ProxiesBoxController*> _controller;
 	Core::SettingsProxy &_settings;
 	QPointer<Ui::Checkbox> _tryIPv6;
+	std::shared_ptr<Ui::RadioenumGroup<Mode>> _modeGroup;
 	std::shared_ptr<Ui::RadioenumGroup<ProxyData::Settings>> _proxySettings;
+	bool _changingMode = false;
 	QPointer<Ui::SlideWrap<Ui::Checkbox>> _proxyRotation;
 	QPointer<Ui::SlideWrap<Ui::VerticalLayout>> _proxyRotationOptions;
 	QPointer<Ui::SettingsSlider> _proxyRotationTimeout;
@@ -1274,6 +1284,16 @@ ProxiesBox::ProxiesBox(
 	}, lifetime());
 }
 
+void ProxiesBox::refreshMode() {
+	if (!_modeGroup) {
+		return;
+	}
+	_changingMode = true;
+	_modeGroup->setValue(
+		_settings.isVlessMode() ? Mode::Vless : Mode::Official);
+	_changingMode = false;
+}
+
 void ProxiesBox::keyPressEvent(QKeyEvent *e) {
 	if (e->key() == Qt::Key_Escape && _selecting) {
 		clearChosen();
@@ -1359,6 +1379,57 @@ void ProxiesBox::setupContent() {
 			updateDragSelection(QCursor::pos());
 		}
 	}, inner->lifetime());
+
+	_modeGroup = std::make_shared<Ui::RadioenumGroup<Mode>>(
+		_settings.isVlessMode() ? Mode::Vless : Mode::Official);
+	inner->add(
+		object_ptr<Ui::Radioenum<Mode>>(
+			inner,
+			_modeGroup,
+			Mode::Official,
+			tr::lng_vless_official(tr::now)),
+		st::proxyUsePadding);
+	inner->add(
+		object_ptr<Ui::Radioenum<Mode>>(
+			inner,
+			_modeGroup,
+			Mode::Vless,
+			tr::lng_vless_proxy(tr::now)),
+		st::proxyUsePadding);
+	_modeGroup->setChangedCallback([=](Mode mode) {
+		if (_changingMode) {
+			return;
+		}
+		if (mode == Mode::Official) {
+			if (_settings.isVlessMode()) {
+				Core::App().setCurrentProxy(
+					_settings.selected(),
+					_settings.settings());
+			}
+		} else if (!_settings.isVlessMode()) {
+			const auto manager = Core::App().vlessProxy();
+			if (!manager || !manager->activateLast()) {
+				refreshMode();
+				getDelegate()->show(Box<VlessProxyBox>());
+				return;
+			}
+		}
+		refreshMode();
+	});
+	_settings.connectionTypeChanges(
+	) | rpl::on_next([=] {
+		refreshMode();
+	}, inner->lifetime());
+	{
+		const auto vless = Settings::AddButtonWithIcon(
+			inner.data(),
+			tr::lng_vless_manage(),
+			st::settingsButton,
+			{ &st::menuIconNetwork });
+		vless->setClickedCallback([=] {
+			getDelegate()->show(Box<VlessProxyBox>());
+		});
+	}
 
 	_tryIPv6 = inner->add(
 		object_ptr<Ui::Checkbox>(

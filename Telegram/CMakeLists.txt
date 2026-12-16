@@ -383,6 +383,8 @@ PRIVATE
     boxes/choose_filter_box.h
     boxes/connection_box.cpp
     boxes/connection_box.h
+    boxes/vless_proxy_box.cpp
+    boxes/vless_proxy_box.h
     boxes/contacts_box.cpp
     boxes/contacts_box.h
     boxes/create_poll_box.cpp

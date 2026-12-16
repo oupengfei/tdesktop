@@ -1783,12 +1783,16 @@ void PeerData::processTopics(const MTPVector<MTPForumTopic> &topics) {
 }
 
 bool PeerData::allowsForwarding() const {
+	return true;
+}
+
+bool PeerData::hasNoForwardsFlag() const {
 	if (const auto user = asUser()) {
-		return user->allowsForwarding();
+		return user->hasNoForwardsFlag();
 	} else if (const auto channel = asChannel()) {
-		return channel->allowsForwarding();
+		return channel->hasNoForwardsFlag();
 	} else if (const auto chat = asChat()) {
-		return chat->allowsForwarding();
+		return chat->hasNoForwardsFlag();
 	}
 	return false;
 }

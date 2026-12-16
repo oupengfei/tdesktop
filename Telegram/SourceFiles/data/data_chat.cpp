@@ -65,7 +65,11 @@ ChatAdminRightsInfo ChatData::defaultAdminRights(not_null<UserData*> user) {
 }
 
 bool ChatData::allowsForwarding() const {
-	return !(flags() & Flag::NoForwards);
+	return true;
+}
+
+bool ChatData::hasNoForwardsFlag() const {
+	return (flags() & Flag::NoForwards) != 0;
 }
 
 bool ChatData::canEditInformation() const {

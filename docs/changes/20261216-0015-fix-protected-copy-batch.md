@@ -13,8 +13,9 @@ run `49728920089`（源 commit `0dc39be`）的 Docs gate、Secret scan、Decide 
 ## 验证
 
 - 失败运行：https://github.com/oupengfei/tdesktop/actions/runs/49728920089 ，日志在 `[2491/2516] apiwrap.cpp.obj` 报 `error C2672: 'std::construct_at': no matching overloaded function found`，根因是 `Batch::action` 无法默认构造；其余 2490 个已编译对象无错误。
-- 本地：文档门禁单测与逐提交门禁在修复提交后执行；新 CI 运行结果待补写。
-- 修复后需要确认 `Configure and build` 成功并产出 artifact；届时补写 run ID、artifact SHA256 与校验结果。
+- 本地：门禁单测 12/12 与 5 个提交的逐提交文档门禁通过。
+- 修复后 CI：run `49755547814` **成功**（Docs gate / Secret scan / Decide build / prepare / build 全部通过，源 commit `af00b25`）；`Configure and build` 09:03:15–11:16:54 UTC（约 2 小时 13 分 39 秒），artifact ID `16993228461`。
+- 产物校验见 `20261216-0014`：内层 zip SHA256 `f50244b6f8f0fe5f1b0e362257121f1573595e99e33bbe8b61f79507cd4eee63`，`SHA256SUMS.txt` 校验通过，PE32+ x86-64、Release、未签名。
 
 ## 影响与回滚
 

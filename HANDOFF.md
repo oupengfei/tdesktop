@@ -39,7 +39,7 @@
 - 第九次 CI（run `49585586843`，commit `ed6c4d0`）：prepare 命中缓存成功（约 12 分钟），build 恢复缓存成功；关闭 `/MP` 后仍出现 11 处 `C1060` 和 216 处 `C3859`/`C1076`（PCH 无法提交内存）。修复见 `20261215-0010`。
 - **第十次 CI（run `49612209233`，commit `b11055e`）成功**：改用 Ninja Multi-Config 生成器后，prepare 命中缓存（约 16 分钟），build 编译打包成功（约 2 小时 25 分）。产物已下载并校验（详见“最近提交与构建”）。
 - 当前没有构建阻塞项；新增客户端功能修改可直接按流程进行。
-- 20261216 客户端功能批次四个提交已推送；run `49728920089` 的 Docs gate/Secret scan/Decide build 与 prepare 通过，build 在 `apiwrap.cpp` 因 `Batch` 缺少 `SendAction` 构造而失败（C2672）；修复见 `20261216-0015`，等待新的完整构建。
+- 20261216 客户端功能批次已完成构建：0011–0014 功能提交和 0015 编译修复已推送；run `49755547814` 成功（源 commit `af00b25`），产物已下载校验；Windows 运行时交互验收待用户确认。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
 ## 20261216 客户端功能批次
@@ -50,10 +50,12 @@
   - [20261216-0013 解除客户端受保护内容限制](docs/changes/20261216-0013-protected-content-access.md)
   - [20261216-0014 受保护内容自动复制重发及临时文件清理](docs/changes/20261216-0014-protected-content-resend.md)
   - [20261216-0015 修复受保护转发批次编译失败](docs/changes/20261216-0015-fix-protected-copy-batch.md)
-- 状态：四个功能提交已推送；run `49728920089` 的 build 失败于最后的 `apiwrap.cpp` 编译（`Batch` 的 `SendAction` 成员不可默认构造），修复提交待推送，尚无新产物。
-- 下一步：推送 0015 修复提交，等待 GitHub Actions 的 Docs gate / Secret scan / prepare 缓存命中 / build；成功后下载并校验 `Telegram-portable-x64.zip`，把 run ID 与 SHA256 写入本批次记录和本文，再提交纯文档更新。
-- 受保护转发临时文件：只写入便携数据目录下的 `tdata/temp_<dataName>/protected_forward/<random>/`；上传成功/失败/取消后删除，下次启动清扫遗留；不写 Downloads、媒体缓存或文件位置库。验证时检查该目录为空。
-- 已知取舍：复制支持文本、照片和普通文档类媒体；相册逐条发送；TTL、付费媒体、投票、位置、联系人等跳过并显示不可用提示；特殊媒体可能表现为普通文件；账户实际上限 100；Premium 旧宣传文案未改。
+- 状态：run `49755547814`（源 commit `af00b25`）Docs gate / Secret scan / Decide build / prepare / build 全部成功；artifact `Telegram-portable-x64`（ID `16993228461`）；产物已下载校验。
+- 产物：`dist/Telegram-portable-x64.zip`，92,315,193 字节，SHA256 `f50244b6f8f0fe5f1b0e362257121f1573595e99e33bbe8b61f79507cd4eee63`，`SHA256SUMS.txt` 校验 OK；`Telegram.exe` 278,185,984 字节，PE32+ x86-64、Release、未签名、无 `Updater.exe`；`BUILD-INFO.txt` 源 commit `af00b25`；旧 `b11055e` 产物备份在 `dist/previous-b11055e/`。
+- 下一步：由用户在 Windows 上做实机交互验收（广告位、账户数、受保护内容保存/复制/截图、受保护转发复制、临时目录清理）；如发现问题，按流程新增修复提交并重新构建。
+- 运行时验收状态：尚未执行（Linux 环境无法登录 Telegram），这是本批次唯一未自动验证的部分。
+- 受保护转发临时文件：只写入便携数据目录下的 `tdata/temp_<dataName>/protected_forward/<random>/`；上传成功/失败/取消后删除，下次该账户会话启动时清扫遗留；不写 Downloads、媒体缓存或文件位置库。验证时检查该目录为空。
+- 已知取舍：复制支持文本、照片和普通文档类媒体；相册逐条发送，上传完成顺序可能影响显示顺序；TTL、付费媒体、投票、位置、联系人等跳过并显示不可用提示；特殊媒体可能表现为普通文件；账户实际上限 100；Premium 旧宣传文案未改。
 - 构建仍由现有 `client.yml` 完成，不改 workflow、缓存 key、依赖或凭据。
 
 ## 构建与产物
@@ -71,14 +73,15 @@
 
 ## 最近提交与构建
 
-- 20261216 功能批次：已推送 0011 移除广告、0012 账户上限、0013 受保护内容访问、0014 复制重发；run `49728920089` 构建失败，0015 修复待推送。
+- 20261216 功能批次：0011 移除广告、0012 账户上限、0013 受保护内容访问、0014 复制重发、0015 修复编译；run `49755547814` 成功，产物已下载校验。
+- 20261216 功能提交：`74b12cd`（去广告）、`b8c0f10`（账户上限）、`8932508`（受保护内容访问）、`0dc39be`（复制重发）、`af00b25`（编译修复）。
 - 最近变更记录：[20261216-0015 修复受保护转发批次编译失败](docs/changes/20261216-0015-fix-protected-copy-batch.md)（最终 CI 运行与产物校验见该记录）
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
-- 修复提交历史（按时间）：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）、`b11055e`（Ninja 生成器）；本文档校验提交见 `git log -1`。
-- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；run `49612209233` **成功**；run `49728920089` 门禁/扫描/prepare 通过但 build 在 `apiwrap.cpp` 失败（C2672，`Batch` 构造），修复见 0015。
+- 修复提交历史（按时间）：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）、`b11055e`（Ninja 生成器）、`af00b25`（20261216 批次 Batch 构造修复）；本文档校验提交见 `git log -1`。
+- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；run `49612209233` **成功**；run `49728920089` 门禁/扫描/prepare 通过但 build 在 `apiwrap.cpp` 失败（C2672，`Batch` 构造），修复见 0015；run `49755547814` **成功**。
 - 基线构建 run `49331923143` 已取消；不使用其产物。
-- 最新成功构建：run `49612209233`，artifact `Telegram-portable-x64`（ID `16930110909`），源 commit `b11055eb8894cc534103a51281c1778787f6caab`。
-- 本地产物：`dist/Telegram-portable-x64.zip`（SHA256 `09d551cd5d1ef0ba47e0f9e661883b6c8b2a1a30503d93ec5f798f2d335d2c84`，已用 `SHA256SUMS.txt` 校验）与解压目录 `dist/Telegram-portable-x64/`（PE32+ x86-64，Release，未签名，无 `Updater.exe`）。
+- 最新成功构建：run `49755547814`，artifact `Telegram-portable-x64`（ID `16993228461`），源 commit `af00b251faaad4437caa3fb85853222504521ce6`。
+- 本地产物：`dist/Telegram-portable-x64.zip`（92,315,193 字节，SHA256 `f50244b6f8f0fe5f1b0e362257121f1573595e99e33bbe8b61f79507cd4eee63`，已用 `SHA256SUMS.txt` 校验）与解压目录 `dist/Telegram-portable-x64/`（PE32+ x86-64，Release，未签名，无 `Updater.exe`；`Telegram.exe` 278,185,984 字节）。旧 `b11055e` 产物备份在 `dist/previous-b11055e/`。
 - 旧孤儿分支 `build/win64-portable` 已删除；本 fork 当前只保留 `custom/win64` 工作分支和 `dev` 上游参照。
 
 ## 待办与已知问题
@@ -86,7 +89,8 @@
 - [x] 推送 `20261215-0010` 修复提交，确认门禁/扫描通过，Ninja 构建完成 Release 编译、打包成功。
 - [x] 成功后下载产物、校验 x64/便携目录/SHA256，补写记录与本文。
 - [x] 删除旧孤儿分支 `build/win64-portable`。
-- [ ] 20261216 功能批次：推送 0015 修复提交，等待并验证 CI；成功后下载校验产物并补写记录和本文。
+- [x] 20261216 功能批次：四个功能提交与 0015 修复已推送；run `49755547814` 构建成功，产物已下载校验并补写记录和本文。
+- [ ] 由用户在 Windows 实机验收：广告位消失、账户可超过 6 个、受保护内容保存/复制/截图、受保护转发复制为不带来源的新消息、临时目录清理。
 - [ ] （可选，需在 GitHub 网页操作）为 `custom/win64` 开启分支保护并启用 secret scanning / push protection。
 - [ ] （建议）构建稳定后吊销此前在对话中暴露的 PAT，并重新生成仅用于本地操作的 token。
 

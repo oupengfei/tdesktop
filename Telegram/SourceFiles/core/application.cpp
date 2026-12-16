@@ -272,7 +272,9 @@ Application::~Application() {
 		Local::writeSettings();
 	}
 
-	_vlessProxy.reset();
+	if (_vlessProxy) {
+		_vlessProxy->abortFetch();
+	}
 	_windowStack.clear();
 	setLastActiveWindow(nullptr);
 	_windowInSettings = _lastActivePrimaryWindow = nullptr;
@@ -289,6 +291,7 @@ Application::~Application() {
 	// Domain::finish() and there is a violation on Ensures(started()).
 	closeAdditionalWindows();
 
+	_vlessProxy.reset();
 	_private->proxyRotation = nullptr;
 	_domain->finish();
 	MTP::WebProxy::Transport::Shutdown();
@@ -994,8 +997,8 @@ void Application::badMtprotoConfigurationError(const MTP::ProxyData &proxy) {
 	const auto &current = settings().proxy();
 	if (_badProxyDisableBox
 		|| _badProxyConfiguration == proxy
-		|| !current.isEnabled()
-		|| current.selected() != proxy) {
+		|| !current.activeProxyEnabled()
+		|| current.activeProxy() != proxy) {
 		return;
 	}
 	_badProxyConfiguration = proxy;
@@ -1004,7 +1007,7 @@ void Application::badMtprotoConfigurationError(const MTP::ProxyData &proxy) {
 		.confirmed = [=](Fn<void()> close) {
 			close();
 			const auto &current = settings().proxy();
-			if (current.isEnabled() && current.selected() == proxy) {
+			if (current.activeProxyEnabled() && current.activeProxy() == proxy) {
 				setCurrentProxy(
 					current.selected(),
 					MTP::ProxyData::Settings::System);

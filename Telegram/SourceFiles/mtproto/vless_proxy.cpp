@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QFileInfo>
 #include <QtCore/QProcess>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
@@ -294,6 +295,7 @@ void VlessProxy::startup() {
 	if (started.process) {
 		_process = std::move(started.process);
 		_tempDir = std::move(started.tempDir);
+		watchProcess();
 	}
 }
 
@@ -362,8 +364,30 @@ void VlessProxy::save() {
 }
 
 void VlessProxy::stopCore() {
+	_processStopping = true;
 	StopProcess(_process);
+	_processStopping = false;
 	_tempDir.reset();
+}
+
+void VlessProxy::watchProcess() {
+	if (!_process) {
+		return;
+	}
+	const auto process = _process.get();
+	QObject::connect(
+		process,
+		&QProcess::finished,
+		process,
+		[this, process] {
+			QTimer::singleShot(0, process, [this, process] {
+				if (_processStopping || _process.get() != process) {
+					return;
+				}
+				_error = u"The VLESS core stopped unexpectedly."_q;
+				notifyChanges();
+			});
+		});
 }
 
 bool VlessProxy::activateNode(const QString &id) {
@@ -401,9 +425,12 @@ bool VlessProxy::activateNode(const QString &id) {
 	vless.activeNodeId = id;
 	_settings.setVlessRuntimeProxy(LocalProxy(started.port));
 	_error.clear();
+	watchProcess();
 
 	if (oldProcess) {
+		_processStopping = true;
 		StopProcess(oldProcess);
+		_processStopping = false;
 	}
 	oldTemp.reset();
 	save();

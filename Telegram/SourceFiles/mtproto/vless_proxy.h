@@ -51,6 +51,7 @@ public:
 	bool removeSubscription();
 	bool renameNode(const QString &id, const QString &name);
 	bool removeNode(const QString &id);
+	void abortFetch();
 
 private:
 	enum class FetchKind {
@@ -72,9 +73,9 @@ private:
 		QNetworkReply *reply,
 		FetchKind kind,
 		const QString &url);
-	void abortFetch();
 
 	void stopCore();
+	void watchProcess();
 
 	Core::SettingsProxy &_settings;
 	Fn<void(ProxyData was, ProxyData now)> _proxyChanged;
@@ -91,6 +92,7 @@ private:
 	bool _subscriptionBusy = false;
 	bool _updateHadActiveSubscription = false;
 	bool _started = false;
+	bool _processStopping = false;
 	void *_job = nullptr;
 
 };

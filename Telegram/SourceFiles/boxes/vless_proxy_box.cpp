@@ -391,6 +391,10 @@ void VlessProxyBox::showImportLinkBox() {
 				tr::lng_vless_link_placeholder(),
 				QString()));
 		field->setMaxLength(65536);
+		field->setInputMethodHints(
+			Qt::ImhUrlCharactersOnly
+			| Qt::ImhNoAutoUppercase
+			| Qt::ImhNoPredictiveText);
 		box->setFocusCallback([=] {
 			field->setFocusFast();
 		});
@@ -420,6 +424,10 @@ void VlessProxyBox::showImportSubscriptionBox() {
 				tr::lng_vless_subscription_placeholder(),
 				QString()));
 		field->setMaxLength(2048);
+		field->setInputMethodHints(
+			Qt::ImhUrlCharactersOnly
+			| Qt::ImhNoAutoUppercase
+			| Qt::ImhNoPredictiveText);
 		box->setFocusCallback([=] {
 			field->setFocusFast();
 		});

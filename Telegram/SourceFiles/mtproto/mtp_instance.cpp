@@ -377,7 +377,8 @@ Instance::Private::Private(
 	_proxySettings.connectionTypeChanges(
 	) | rpl::on_next([=] {
 		if (_configLoader) {
-			_configLoader->setProxyEnabled(_proxySettings.isEnabled());
+			_configLoader->setProxyEnabled(
+				_proxySettings.activeProxyEnabled());
 		}
 	}, _lifetime);
 
@@ -536,7 +537,7 @@ void Instance::Private::requestConfig() {
 		[=](const Error &error, const Response &) {
 			return configLoadFail(error);
 		},
-		_proxySettings.isEnabled());
+		_proxySettings.activeProxyEnabled());
 	_configLoader->load();
 }
 
@@ -557,10 +558,14 @@ void Instance::Private::badConfigurationError(const ProxyData &proxy) {
 
 void Instance::Private::syncHttpUnixtime() {
 	// Only a fake-TLS MTProto proxy needs this request going around it.
+	const auto proxyEnabled = _proxySettings.activeProxyEnabled();
+	const auto proxy = proxyEnabled
+		? _proxySettings.activeProxy()
+		: ProxyData();
 	if (base::unixtime::http_valid()
 		|| _httpUnixtimeLoader
-		|| (_proxySettings.isEnabled()
-			&& _proxySettings.selected().type != ProxyData::Type::Mtproto)) {
+		|| (proxyEnabled
+			&& proxy.type != ProxyData::Type::Mtproto)) {
 		return;
 	}
 	_httpUnixtimeLoader = std::make_unique<SpecialConfigRequest>([=] {

@@ -63,6 +63,7 @@ namespace MTP {
 class Config;
 class Instance;
 class AuthKey;
+class VlessProxy;
 using AuthKeyPtr = std::shared_ptr<AuthKey>;
 using AuthKeysList = std::vector<AuthKeyPtr>;
 } // namespace MTP
@@ -246,6 +247,7 @@ public:
 	void proxyRotationSettingsChanged();
 	void checkProxyRotation(not_null<Main::Account*> account, int32 state);
 	[[nodiscard]] rpl::producer<ProxyChange> proxyChanges() const;
+	[[nodiscard]] MTP::VlessProxy *vlessProxy() const;
 	void badMtprotoConfigurationError(const MTP::ProxyData &proxy);
 
 	// Databases.
@@ -389,6 +391,7 @@ private:
 	friend Application &App();
 
 	void autoRegisterUrlScheme();
+	void applyProxyChange(MTP::ProxyData was, MTP::ProxyData now);
 	void clearEmojiSourceImages();
 	[[nodiscard]] auto prepareEmojiSourceImages()
 		-> std::shared_ptr<Ui::Emoji::UniversalImages>;
@@ -435,6 +438,7 @@ private:
 	InstanceSetter _setter = { this };
 
 	rpl::event_stream<ProxyChange> _proxyChanges;
+	std::unique_ptr<MTP::VlessProxy> _vlessProxy;
 
 	// Some fields are just moved from the declaration.
 	struct Private;

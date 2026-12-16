@@ -1944,6 +1944,10 @@ PRIVATE
     mtproto/mtp_instance.h
     mtproto/proxy_check.cpp
     mtproto/proxy_check.h
+    mtproto/vless_proxy.cpp
+    mtproto/vless_proxy.h
+    mtproto/vless_proxy_data.cpp
+    mtproto/vless_proxy_data.h
     mtproto/sender.h
     mtproto/session.cpp
     mtproto/session.h

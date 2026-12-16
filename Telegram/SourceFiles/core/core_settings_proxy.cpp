@@ -116,12 +116,14 @@ SettingsProxy::SettingsProxy()
 
 QByteArray SettingsProxy::serialize() const {
 	const auto serializedSelected = SerializeProxyData(_selected);
+	const auto serializedVless = _vless.serialize();
 	const auto serializedList = ranges::views::all(
 		_list
 	) | ranges::views::transform(SerializeProxyData) | ranges::to_vector;
 
 	const auto size = 3 * sizeof(qint32)
 		+ Serialize::bytearraySize(serializedSelected)
+		+ Serialize::bytearraySize(serializedVless)
 		+ 1 * sizeof(qint32)
 		+ ranges::accumulate(
 			serializedList,
@@ -147,6 +149,7 @@ QByteArray SettingsProxy::serialize() const {
 	for (const auto index : _proxyRotationPreferredIndices) {
 		stream << qint32(index);
 	}
+	stream << serializedVless;
 	return std::move(stream).result();
 }
 
@@ -218,6 +221,10 @@ bool SettingsProxy::setFromSerialized(const QByteArray &serialized) {
 			}
 		}
 	}
+	auto serializedVless = QByteArray();
+	if (!stream.atEnd()) {
+		stream >> serializedVless;
+	}
 
 	if (!stream.ok()) {
 		LOG(("App Error: "
@@ -249,6 +256,14 @@ bool SettingsProxy::setFromSerialized(const QByteArray &serialized) {
 	}
 	setProxyRotationPreferredIndices(std::move(preferredIndices));
 
+	auto vless = MTP::VlessData();
+	if (!serializedVless.isEmpty()
+		&& !vless.setFromSerialized(serializedVless)) {
+		LOG(("App Error: Bad VLESS data in proxy settings."));
+		vless = MTP::VlessData();
+	}
+	_vless = std::move(vless);
+
 	return true;
 }
 
@@ -265,6 +280,9 @@ bool SettingsProxy::isDisabled() const {
 }
 
 bool SettingsProxy::isMtprotoOnly() const {
+	if (isVlessMode()) {
+		return false;
+	}
 	return isEnabled()
 		&& (_selected.type != MTP::ProxyData::Type::Socks5)
 		&& (_selected.type != MTP::ProxyData::Type::Http);
@@ -352,6 +370,30 @@ MTP::ProxyData SettingsProxy::selected() const {
 
 void SettingsProxy::setSelected(MTP::ProxyData value) {
 	_selected = value;
+}
+
+MTP::VlessData &SettingsProxy::vless() {
+	return _vless;
+}
+
+const MTP::VlessData &SettingsProxy::vless() const {
+	return _vless;
+}
+
+bool SettingsProxy::isVlessMode() const {
+	return _vless.mode == MTP::VlessData::Mode::Vless;
+}
+
+MTP::ProxyData SettingsProxy::activeProxy() const {
+	return isVlessMode() ? _vlessRuntimeProxy : _selected;
+}
+
+bool SettingsProxy::activeProxyEnabled() const {
+	return isVlessMode() || isEnabled();
+}
+
+void SettingsProxy::setVlessRuntimeProxy(MTP::ProxyData value) {
+	_vlessRuntimeProxy = std::move(value);
 }
 
 const std::vector<MTP::ProxyData> &SettingsProxy::list() const {

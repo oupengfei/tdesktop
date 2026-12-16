@@ -19,6 +19,8 @@ env:
   PREPARE_PATH: Telegram/build/prepare/prepare.py
   VC_TOOLSET: "14.44"
   UPSTREAM_REF: origin/dev
+  XRAY_VERSION: "v26.11.9"
+  XRAY_WINDOWS_SHA256: "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d"
 
 jobs:
 
@@ -294,6 +296,30 @@ jobs:
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
           if errorlevel 1 exit /b 1
           cmake --build ..\out --config Release --target Telegram --parallel 2
+      - name: Stage Xray core.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $download = "$env:GITHUB_WORKSPACE\xray-download"
+          $unpacked = "$download\unpacked"
+          $zip = "$download\Xray-windows-64.zip"
+          New-Item -ItemType Directory -Force $download | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/XTLS/Xray-core/releases/download/$env:XRAY_VERSION/Xray-windows-64.zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:XRAY_WINDOWS_SHA256) {
+            throw "Xray archive SHA-256 mismatch: $hash"
+          }
+          Expand-Archive -Path $zip -DestinationPath $unpacked -Force
+          $stage = "$env:GITHUB_WORKSPACE\package\Telegram-portable-x64\xray"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item "$unpacked\xray.exe" "$stage\xray.exe"
+          Copy-Item "$unpacked\geoip.dat" "$stage\geoip.dat"
+          Copy-Item "$unpacked\geosite.dat" "$stage\geosite.dat"
+          Copy-Item "$unpacked\LICENSE" "$stage\LICENSE"
+          & "$stage\xray.exe" version
+          if ($LASTEXITCODE -ne 0) {
+            throw "xray.exe version check failed with exit code $LASTEXITCODE"
+          }
       - name: Package portable build.
         shell: pwsh
         run: |
@@ -318,6 +344,8 @@ jobs:
           Autoupdate:        disabled
           Crash reports:     disabled
           Signing:           none (unsigned)
+          VLESS core:        Xray-core $env:XRAY_VERSION (Windows x64)
+          Xray ZIP SHA-256:  $env:XRAY_WINDOWS_SHA256
 
           Portable mode is enabled by the TelegramForcePortable folder next to
           Telegram.exe. Account data is stored inside that folder.

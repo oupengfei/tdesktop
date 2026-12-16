@@ -59,10 +59,10 @@ void PromoSuggestions::refreshTopPromotion() {
 		return;
 	}
 	const auto key = [&]() -> std::pair<QString, uint32> {
-		if (!Core::App().settings().proxy().isEnabled()) {
+		if (!Core::App().settings().proxy().activeProxyEnabled()) {
 			return {};
 		}
-		const auto &proxy = Core::App().settings().proxy().selected();
+		const auto proxy = Core::App().settings().proxy().activeProxy();
 		if (proxy.type != MTP::ProxyData::Type::Mtproto
 			&& proxy.type != MTP::ProxyData::Type::Web) {
 			return {};

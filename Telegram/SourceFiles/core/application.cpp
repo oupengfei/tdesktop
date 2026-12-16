@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_open_common.h"
 #include "mtproto/mtproto_dc_options.h"
 #include "mtproto/mtproto_config.h"
+#include "mtproto/vless_proxy.h"
 #include "mtproto/web_proxy/web_proxy_transport.h"
 #include "speech/speech_catalog.h"
 #include "media/audio/media_audio_track.h"
@@ -232,16 +233,16 @@ Application::Application()
 		}
 		const auto &proxy = settings().proxy();
 		if (_webProxyFallbackBox
-			|| !proxy.isEnabled()
-			|| proxy.selected() != change.proxy) {
+			|| !proxy.activeProxyEnabled()
+			|| proxy.activeProxy() != change.proxy) {
 			return;
 		}
 		_webProxyFallbackBox = Ui::show(Ui::MakeConfirmBox({
 			.text = tr::lng_proxy_web_fallback(tr::now),
 			.confirmed = [=] {
 				const auto &current = settings().proxy();
-				if (current.isEnabled()
-					&& current.selected() == change.proxy) {
+				if (current.activeProxyEnabled()
+					&& current.activeProxy() == change.proxy) {
 					MTP::WebProxy::Transport::OpenBrowser(change.proxy);
 				}
 			},
@@ -271,6 +272,7 @@ Application::~Application() {
 		Local::writeSettings();
 	}
 
+	_vlessProxy.reset();
 	_windowStack.clear();
 	setLastActiveWindow(nullptr);
 	_windowInSettings = _lastActivePrimaryWindow = nullptr;
@@ -318,6 +320,14 @@ void Application::run() {
 	_notifications = std::make_unique<Window::Notifications::System>();
 
 	startLocalStorage();
+
+	_vlessProxy = std::make_unique<MTP::VlessProxy>(
+		settings().proxy(),
+		[=](MTP::ProxyData was, MTP::ProxyData now) {
+			applyProxyChange(std::move(was), std::move(now));
+		},
+		[=] { saveSettingsDelayed(); });
+	_vlessProxy->startup();
 
 	style::SetCustomFont(settings().customFontFamily());
 	style::internal::StartFonts();
@@ -933,12 +943,23 @@ void Application::setCurrentProxy(
 		MTP::ProxyData::Settings settings) {
 	auto &my = _private->settings.proxy();
 	const auto current = [&] {
-		return my.isEnabled() ? my.selected() : MTP::ProxyData();
+		return my.activeProxyEnabled()
+			? my.activeProxy()
+			: MTP::ProxyData();
 	};
 	const auto was = current();
+	if (_vlessProxy) {
+		_vlessProxy->stopForOfficial();
+	}
 	my.setSelected(proxy);
 	my.setSettings(settings);
 	const auto now = current();
+	applyProxyChange(std::move(was), now);
+}
+
+void Application::applyProxyChange(
+		MTP::ProxyData was,
+		MTP::ProxyData now) {
 	if (_badProxyConfiguration && *_badProxyConfiguration != now) {
 		_badProxyConfiguration.reset();
 		if (const auto box = base::take(_badProxyDisableBox)) {
@@ -946,8 +967,8 @@ void Application::setCurrentProxy(
 		}
 	}
 	refreshGlobalProxy();
-	_proxyChanges.fire({ was, now });
-	my.connectionTypeChangesNotify();
+	_proxyChanges.fire({ std::move(was), std::move(now) });
+	settings().proxy().connectionTypeChangesNotify();
 	proxyRotationSettingsChanged();
 }
 
@@ -963,6 +984,10 @@ void Application::checkProxyRotation(
 
 auto Application::proxyChanges() const -> rpl::producer<ProxyChange> {
 	return _proxyChanges.events();
+}
+
+MTP::VlessProxy *Application::vlessProxy() const {
+	return _vlessProxy.get();
 }
 
 void Application::badMtprotoConfigurationError(const MTP::ProxyData &proxy) {
@@ -2105,8 +2130,8 @@ void Application::postponeCall(FnMut<void()> &&callable) {
 
 void Application::refreshGlobalProxy() {
 	const auto &proxySettings = settings().proxy();
-	const auto proxy = proxySettings.isEnabled()
-		? proxySettings.selected()
+	const auto proxy = proxySettings.activeProxyEnabled()
+		? proxySettings.activeProxy()
 		: MTP::ProxyData();
 	if (proxy.type == MTP::ProxyData::Type::Web && proxy.valid()) {
 		MTP::WebProxy::Transport::Activate(proxy);

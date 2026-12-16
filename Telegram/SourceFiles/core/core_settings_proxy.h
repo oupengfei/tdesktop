@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "mtproto/mtproto_proxy_data.h"
+#include "mtproto/vless_proxy_data.h"
 
 #include <array>
 
@@ -53,6 +54,13 @@ public:
 	[[nodiscard]] MTP::ProxyData selected() const;
 	void setSelected(MTP::ProxyData value);
 
+	[[nodiscard]] MTP::VlessData &vless();
+	[[nodiscard]] const MTP::VlessData &vless() const;
+	[[nodiscard]] bool isVlessMode() const;
+	[[nodiscard]] MTP::ProxyData activeProxy() const;
+	[[nodiscard]] bool activeProxyEnabled() const;
+	void setVlessRuntimeProxy(MTP::ProxyData value);
+
 	[[nodiscard]] bool checkIpWarningShown() const;
 	void setCheckIpWarningShown(bool value);
 
@@ -84,6 +92,8 @@ private:
 	MTP::ProxyData _selected;
 	std::vector<MTP::ProxyData> _list;
 	std::vector<int> _proxyRotationPreferredIndices;
+	MTP::VlessData _vless;
+	MTP::ProxyData _vlessRuntimeProxy;
 
 	rpl::event_stream<> _connectionTypeChanges;
 

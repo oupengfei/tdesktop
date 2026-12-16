@@ -92,7 +92,7 @@ This atlas divides Telegram Desktop's sources into named areas, ordered from fou
 
 ### mtproto — MTProto transport
 - Paths: `SourceFiles/mtproto/`, `SourceFiles/tde2e/`
-- DC options and config, auth keys, sessions and resending, TCP, HTTP and TLS connections, proxies and checks, special-config fallback, dedicated loaders, the TL schemes and the tde2e end-to-end binding. It knows nothing about messages, peers or UI.
+- DC options and config, auth keys, sessions and resending, TCP, HTTP and TLS connections, proxies and checks, the VLESS bridge to the bundled local Xray core, special-config fallback, dedicated loaders, the TL schemes and the tde2e end-to-end binding. It knows nothing about messages, peers or UI.
 
 ### storage/local — encrypted local persistence
 - Paths: `SourceFiles/storage/storage_account*`, `SourceFiles/storage/storage_domain*`, `SourceFiles/storage/localstorage*`, `SourceFiles/storage/details/`, `SourceFiles/storage/serialize_*`
@@ -329,7 +329,7 @@ This atlas divides Telegram Desktop's sources into named areas, ordered from fou
 - The Business hub, away and greeting messages, quick replies and their editor, working hours, location, chat intro, chat links, chatbots and the recipients picker.
 
 ### settings/boxes — privacy, security and preference boxes
-- Paths: `SourceFiles/boxes/edit_privacy_box*`, `SourceFiles/boxes/passcode_box*`, `SourceFiles/boxes/auto_lock_box*`, `SourceFiles/boxes/self_destruction_box*`, `SourceFiles/boxes/url_auth_box*`, `SourceFiles/boxes/unconfirmed_auth_denied_box*`, `SourceFiles/boxes/phone_banned_box*`, `SourceFiles/boxes/auto_download_box*`, `SourceFiles/boxes/connection_box*`, `SourceFiles/boxes/download_path_box*`, `SourceFiles/boxes/language_box*`, `SourceFiles/boxes/dictionaries_manager*`, `SourceFiles/boxes/ringtones_box*`, `SourceFiles/boxes/reactions_settings_box*`, `SourceFiles/boxes/about_box*`, `SourceFiles/boxes/background_*`, `SourceFiles/api/api_confirm_phone*`
+- Paths: `SourceFiles/boxes/edit_privacy_box*`, `SourceFiles/boxes/passcode_box*`, `SourceFiles/boxes/auto_lock_box*`, `SourceFiles/boxes/self_destruction_box*`, `SourceFiles/boxes/url_auth_box*`, `SourceFiles/boxes/unconfirmed_auth_denied_box*`, `SourceFiles/boxes/phone_banned_box*`, `SourceFiles/boxes/auto_download_box*`, `SourceFiles/boxes/connection_box*`, `SourceFiles/boxes/vless_proxy_box*`, `SourceFiles/boxes/download_path_box*`, `SourceFiles/boxes/language_box*`, `SourceFiles/boxes/dictionaries_manager*`, `SourceFiles/boxes/ringtones_box*`, `SourceFiles/boxes/reactions_settings_box*`, `SourceFiles/boxes/about_box*`, `SourceFiles/boxes/background_*`, `SourceFiles/api/api_confirm_phone*`
 - Privacy rules and message prices, passcode and cloud password set, change and recovery, auto-lock, self-destruction, phone confirmation from `confirmphone` links, proxy and connection, auto-download, download folder, language, dictionaries, sounds, quick reaction, wallpapers and About. Log in with Telegram, denied logins and banned numbers also sit here, though they are not settings.
 
 ### intro — sign-in and sign-up

@@ -31,9 +31,11 @@
 
 ## 验证
 
-- 本地门禁：待执行并记录。
+- 本地：门禁脚本单测 12/12、YAML 解析、`check_tracked_paths.py` 与逐提交文档门禁通过；gitleaks v8.30.1 用仓库配置扫描无泄露。
+- CI：最终 run `49869185300`（源 commit `8dddc8b`）的 Docs gate / Secret scan / Decide build / Prepare libraries / Build portable package 全部成功。此前 run `49836331573` 的 Secret scan 误报与 run `49837939478` 的 `StartCore` 结果所有权移动编译错误分别由 0018、0019 修复。Build job 2 小时 50 分 33 秒，Configure and build 2 小时 39 分 43 秒。
+- 产物：内层 `dist/Telegram-portable-x64.zip` 109,413,004 字节，SHA256 `8751aa26a605fd180cd4a6d992c5b42f855c3a5206f9a6b559b92edfa5af1a2e`，`SHA256SUMS.txt` 校验 OK；`xray/xray.exe`、`geoip.dat`、`geosite.dat`、`LICENSE` 与固定 Xray-core v26.11.9 Windows 发布包逐一 SHA-256 一致；`xray.exe version` 在构建日志中通过；`Telegram.exe` 278,339,072 字节 PE32+ x86-64，`TelegramForcePortable/` 存在，无 `Updater.exe`；`BUILD-INFO.txt` 记录源 commit `8dddc8b`、源 run `49869185300` 和 Xray 信息。完整校验见 [20261217-0020](20261217-0020-verify-vless-build.md)。
 - 已知限制：Xray-core v26.11.9 已移除 QUIC/HTTP 传输，导入这类旧链接会明确报错；首版不支持 TCP HTTP header 伪装、KCP 等其他变体。真实 VLESS 服务器连通性需要 Windows 实机用用户提供的节点/订阅验证。
-- 本次只实现核心与运行时；代理设置界面在 0017 提交中补上，最终构建完成后再补写 run ID、产物 SHA256 和实机验收结果。
+- 运行时验收：真实 VLESS 连接、节点/订阅更新、官方/VLESS 互斥和上次节点恢复尚待在 Windows 实机上执行；代理设置界面见 0017。
 
 ## 影响与回滚
 

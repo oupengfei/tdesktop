@@ -23,7 +23,7 @@
 6. 本机没有 `gh` CLI；使用 `.secrets/gh-token` + GitHub REST API 查询运行、下载 artifact。创建/推送 commit 用 git 即可。
 7. 本地不编译，不安装/调用 Visual Studio 或 cmake。
 
-## 当前状态（2026-12-16）
+## 当前状态（2026-12-17）
 
 - 已建立治理流程、文档门禁、凭据扫描与 `custom/win64` 构建工作流；该变更的对应记录见下方“最近变更”。
 - 已删除本分支上的全部上游 workflow 文件，只保留 `.github/workflows/client.yml`，避免 push 到 `custom/win64` 时误触发上游构建/测试。
@@ -38,9 +38,9 @@
 - 第八次 CI（run `49532806473`，commit `51573f6`）：拆分方案生效——prepare 成功并保存清理后缓存（GitHub cache 约 1.71 GB），build 成功恢复缓存；但串行编译约 2 小时 31 分后仍出现 46 处 `C1060`，日志显示 `/MP` 批次内 cl 进程堆耗尽。修复见 `20261215-0009`。
 - 第九次 CI（run `49585586843`，commit `ed6c4d0`）：prepare 命中缓存成功（约 12 分钟），build 恢复缓存成功；关闭 `/MP` 后仍出现 11 处 `C1060` 和 216 处 `C3859`/`C1076`（PCH 无法提交内存）。修复见 `20261215-0010`。
 - **第十次 CI（run `49612209233`，commit `b11055e`）成功**：改用 Ninja Multi-Config 生成器后，prepare 命中缓存（约 16 分钟），build 编译打包成功（约 2 小时 25 分）。产物已下载并校验（详见“最近提交与构建”）。
-- 当前阻塞项：VLESS 0019 编译修复待新构建验证；其他客户端功能修改仍按流程进行。
+- 当前没有构建阻塞项；VLESS 批次已成功构建并校验产物，新增客户端功能修改可直接按流程进行。
 - 20261216 客户端功能批次已完成构建：0011–0014 功能提交和 0015 编译修复已推送；run `49755547814` 成功（源 commit `af00b25`），产物已下载校验；Windows 运行时交互验收待用户确认。
-- 20261216 VLESS 代理批次已完成 0016 核心/Xray 打包和 0017 代理设置界面/节点管理/本地化并推送；run `49836331573` 的 Secret scan 误报已由 0018 修复；run `49837939478` 门禁/扫描/prepare 通过，build 因 `vless_proxy.cpp` 的 `const` 结果无法移动 `unique_ptr` 失败，0019 已修复并等待重新构建。
+- 20261216/17 VLESS 代理批次已完成并构建：0016–0019 已推送，run `49869185300` 成功（源 commit `8dddc8b`），Docs gate / Secret scan / Decide build / prepare / build 全部成功；产物已下载校验；Windows 运行时验收待用户确认。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
 
 ## 20261216 客户端功能批次
@@ -66,9 +66,12 @@
   - [20261216-0017 VLESS 代理设置界面](docs/changes/20261216-0017-vless-proxy-ui.md)
   - [20261216-0018 VLESS CI 误报与退出收尾修复](docs/changes/20261216-0018-vless-ci-and-shutdown-fixes.md)
   - [20261217-0019 修复 VLESS 核心结果所有权转移编译失败](docs/changes/20261217-0019-fix-vless-start-move.md)
-- 状态：0016–0018 已推送；run `49837939478` 的 Secret scan/prepare 通过，build 在 `vless_proxy.cpp` 因 `const` 结果无法移动 `unique_ptr` 失败；0019 修复后待新 run 验证。
+  - [20261217-0020 VLESS Windows 构建与产物校验](docs/changes/20261217-0020-verify-vless-build.md)
+- 状态：run `49869185300`（源 commit `8dddc8b`）Docs gate / Secret scan / Decide build / Prepare libraries / Build portable package 全部成功；artifact `Telegram-portable-x64`（ID `17049955840`）；产物已下载校验。
+- 产物：内层 `dist/Telegram-portable-x64.zip` 109,413,004 字节，SHA256 `8751aa26a605fd180cd4a6d992c5b42f855c3a5206f9a6b559b92edfa5af1a2e`，`SHA256SUMS.txt` 校验 OK；`Telegram.exe` 278,339,072 字节，PE32+ x86-64、Release、未签名、无 `Updater.exe`；`xray/xray.exe`、`geoip.dat`、`geosite.dat`、`LICENSE` 与固定 Xray-core v26.11.9 Windows 发布包逐一 SHA-256 一致；`BUILD-INFO.txt` 记录源 commit `8dddc8b`、run `49869185300` 和 Xray 信息；旧 `af00b25` 产物备份在 `dist/previous-af00b25/`。
 - 设计：Xray-core v26.11.9 固定从 GitHub 发布包下载并校验，作为本机回环 SOCKS5 网关；官方代理设置保留，VLESS 使用独立的持久化数据尾块和运行时覆盖层。代理设置顶部有官方/VLESS 模式切换和 VLESS 节点管理入口；管理面板支持导入、更新、改名、删除、来源标记和重连。
-- 下一步：推送 0019 并等待新 CI；通过后下载校验产物，并用真实节点/订阅在 Windows 上验收。
+- 下一步：由用户在 Windows 上用真实节点/订阅实机验收连接、导入/更新、互斥、上次节点和退出清理；如发现问题，按流程新增修复提交并重新构建。
+- 运行时验收状态：尚未执行（Linux 环境无法登录/使用真实节点），这是本批次唯一未自动验证的部分。
 
 ## 构建与产物
 
@@ -79,6 +82,7 @@
   - `Decide build`：非文档文件有改动或手动触发时为 `true`。
   - `Prepare libraries` / `Build portable package`：仅在前述检查通过且需要编译时运行。
 - 源码：直接构建本 fork 当前 commit；`BUILD-INFO.txt` 写入源仓库、commit SHA、workflow run。
+- VLESS 打包：build 末尾从固定 Xray-core v26.11.9 GitHub release 下载并校验 SHA-256，暂存 `xray/xray.exe`、`geoip.dat`、`geosite.dat`、`LICENSE`，执行 `xray.exe version`，再把 `xray/` 放入便携包；`BUILD-INFO.txt` 记录版本与归档哈希。
 - **缓存注意**：第一次尝试在 prune 之前缓存 `TBuild/ThirdParty` 与 `TBuild/Libraries`，压缩包约 11.59 GB，超过 GitHub 免费 10 GB 配额，导致 build 恢复失败。现在 prepare 先 prune 再保存缓存（`Windows-x64-release-libs-pruned-...`），只保存清理后的依赖；实测缓存约 1.71 GB，build 可成功恢复。prepare 命中缓存时跳过 prepare/prune/save；build 使用 `fail-on-cache-miss: true`。编译内存问题见 0007/0009/0010 记录。
 - 产物保留 7 天；下载后保存到本地 `dist/`（已被 `.gitignore` 忽略）。
 - Windows 运行：解压 `Telegram-portable-x64.zip`，运行 `Telegram-portable-x64/Telegram.exe`。`TelegramForcePortable/` 是便携模式标记，账号数据保存在该目录；首次运行有 SmartScreen 未签名提示，属预期。
@@ -86,15 +90,15 @@
 ## 最近提交与构建
 
 - 20261216 功能批次：0011 移除广告、0012 账户上限、0013 受保护内容访问、0014 复制重发、0015 修复编译；run `49755547814` 成功，产物已下载校验。
-- 20261216 VLESS 批次：`de7ec31`（核心/打包）、`f64a568`（界面）、0018（CI 误报与退出收尾修复）、0019（核心结果移动编译修复，待重建）；run `49836331573` 因 Secret scan 误报失败，run `49837939478` 因 `vless_proxy.cpp` 的 `unique_ptr` 拷贝赋值错误失败。
+- 20261216/17 VLESS 批次：`de7ec31`（核心/打包）、`f64a568`（界面）、`f8c7bdd`（CI 误报与退出收尾修复）、`8dddc8b`（核心所有权移动修复）；run `49869185300` **成功**，产物已下载校验。此前 run `49836331573` 因 Secret scan 误报失败，run `49837939478` 因 `vless_proxy.cpp` 的 `unique_ptr` 复制赋值错误失败。
 - 20261216 功能提交：`74b12cd`（去广告）、`b8c0f10`（账户上限）、`8932508`（受保护内容访问）、`0dc39be`（复制重发）、`af00b25`（编译修复）。
-- 最近变更记录：[20261216-0015 修复受保护转发批次编译失败](docs/changes/20261216-0015-fix-protected-copy-batch.md)（最终 CI 运行与产物校验见该记录）
+- 最近变更记录：[20261217-0020 VLESS Windows 构建与产物校验](docs/changes/20261217-0020-verify-vless-build.md)（最终 CI 运行与产物校验见该记录）
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
 - 修复提交历史（按时间）：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）、`b11055e`（Ninja 生成器）、`af00b25`（20261216 批次 Batch 构造修复）；本文档校验提交见 `git log -1`。
-- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；run `49612209233` **成功**；run `49728920089` 门禁/扫描/prepare 通过但 build 在 `apiwrap.cpp` 失败（C2672，`Batch` 构造），修复见 0015；run `49755547814` **成功**；run `49836331573` 的 Secret scan 因公开 Xray SHA-256 误报失败；run `49837939478` 门禁/扫描/prepare 通过但 build 在 `vless_proxy.cpp` 失败（C2280，`const` 结果无法移动 `unique_ptr`），修复见 0019。
+- CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；run `49612209233` **成功**；run `49728920089` 门禁/扫描/prepare 通过但 build 在 `apiwrap.cpp` 失败（C2672，`Batch` 构造），修复见 0015；run `49755547814` **成功**；run `49836331573` 的 Secret scan 因公开 Xray SHA-256 误报失败；run `49837939478` 门禁/扫描/prepare 通过但 build 在 `vless_proxy.cpp` 失败（C2280，`const` 结果无法移动 `unique_ptr`），修复见 0019；run `49869185300` **成功**。
 - 基线构建 run `49331923143` 已取消；不使用其产物。
-- 最新成功构建：run `49755547814`，artifact `Telegram-portable-x64`（ID `16993228461`），源 commit `af00b251faaad4437caa3fb85853222504521ce6`。
-- 本地产物：`dist/Telegram-portable-x64.zip`（92,315,193 字节，SHA256 `f50244b6f8f0fe5f1b0e362257121f1573595e99e33bbe8b61f79507cd4eee63`，已用 `SHA256SUMS.txt` 校验）与解压目录 `dist/Telegram-portable-x64/`（PE32+ x86-64，Release，未签名，无 `Updater.exe`；`Telegram.exe` 278,185,984 字节）。旧 `b11055e` 产物备份在 `dist/previous-b11055e/`。
+- 最新成功构建：run `49869185300`，artifact `Telegram-portable-x64`（ID `17049955840`，外层 108,875,646 字节），源 commit `8dddc8bab205ee64325551c5236579217a73a294`。
+- 本地产物：`dist/Telegram-portable-x64.zip`（109,413,004 字节，SHA256 `8751aa26a605fd180cd4a6d992c5b42f855c3a5206f9a6b559b92edfa5af1a2e`，已用 `SHA256SUMS.txt` 校验）与解压目录 `dist/Telegram-portable-x64/`（PE32+ x86-64，Release，未签名，无 `Updater.exe`；`Telegram.exe` 278,339,072 字节；含 `xray/` 四个 Xray 文件）。旧 `af00b25` 和 `b11055e` 产物分别备份在 `dist/previous-af00b25/`、`dist/previous-b11055e/`。
 - 旧孤儿分支 `build/win64-portable` 已删除；本 fork 当前只保留 `custom/win64` 工作分支和 `dev` 上游参照。
 
 ## 待办与已知问题
@@ -104,7 +108,8 @@
 - [x] 删除旧孤儿分支 `build/win64-portable`。
 - [x] 20261216 功能批次：四个功能提交与 0015 修复已推送；run `49755547814` 构建成功，产物已下载校验并补写记录和本文。
 - [ ] 由用户在 Windows 实机验收：广告位消失、账户可超过 6 个、受保护内容保存/复制/截图、受保护转发复制为不带来源的新消息、临时目录清理。
-- [ ] VLESS 代理批次：推送 0019 修复，等待 Windows 构建、下载校验产物，并在 Windows 上用真实链接/订阅验收连接、互斥、上次节点和更新清理。
+- [x] VLESS 代理批次：0016–0019 推送并成功构建（run `49869185300`），产物已下载校验并补写记录和本文。
+- [ ] 由用户在 Windows 上用真实 VLESS 链接/订阅实机验收：连接、手动/订阅导入、更新清空、官方/VLESS 互斥、上次节点记忆/恢复、节点改名/删除和退出清理。
 - [ ] （可选，需在 GitHub 网页操作）为 `custom/win64` 开启分支保护并启用 secret scanning / push protection。
 - [ ] （建议）构建稳定后吊销此前在对话中暴露的 PAT，并重新生成仅用于本地操作的 token。
 

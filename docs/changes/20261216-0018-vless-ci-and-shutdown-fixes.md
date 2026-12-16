@@ -19,8 +19,8 @@
 
 ## 验证
 
-- 本地：修正 allowlist 后，使用相同 gitleaks v8.30.1 与 `.gitleaks.toml` 扫描 `47d5158..HEAD`，结果 `no leaks found`；门禁单测 12/12、`check_tracked_paths.py` 通过（本次修复提交再跑逐提交门禁）。
-- CI：首次 VLESS 运行 `49836331573` 的 Docs gate 通过，Secret scan 因上述公开 SHA 误报失败，Prepare/Build 被跳过；本修复推送后重新触发，run ID 与结果待补写。
+- 本地：修正 allowlist 后，使用相同 gitleaks v8.30.1 与 `.gitleaks.toml` 扫描，结果 `no leaks found`；门禁单测 12/12、`check_tracked_paths.py` 与逐提交门禁通过。
+- CI：run `49837939478` 的 Secret scan 已通过（allowlist 生效），build 随后因 0019 修复的 `C2280` 失败；最终 run `49869185300`（源 commit `8dddc8b`）全部成功，产物校验见 [20261217-0020](20261217-0020-verify-vless-build.md)。
 - 实机：仍需在 Windows 验收 VLESS 连接、互斥、上次节点、订阅更新和退出时 Xray 清理。
 
 ## 影响与回滚

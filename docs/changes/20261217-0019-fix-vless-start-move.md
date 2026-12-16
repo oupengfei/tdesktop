@@ -14,9 +14,9 @@ VLESS 构建 run `49837939478` 中 Secret scan 和依赖准备通过，但 `vles
 
 ## 验证
 
-- 本地：静态复核了 `StartCore()` 返回值及其两个 unique_ptr 成员的移动路径；门禁单测与逐提交门禁待执行。
-- CI：失败运行 `49837939478` 的 Docs gate、Secret scan、Decide build、prepare 均成功，build 仅因上述 `C2280` 失败；本修复推送后重新触发，结果待补写。
-- 由于 `vless_proxy_data.cpp` 尚未被该次失败构建编译，仍需以新 run 的完整编译作为验证。
+- 本地：门禁单测 12/12、`check_tracked_paths.py` 与逐提交门禁通过；静态复核了 `StartCore()` 返回值及其两个 `unique_ptr` 成员的移动路径。
+- CI：最终 run `49869185300`（源 commit `8dddc8b`）全部成功；build 日志显示 `vless_proxy.cpp` 和此前未编译的 `vless_proxy_data.cpp` 均编译成功，没有 `error C` / `warning C`；产物校验见 [20261217-0020](20261217-0020-verify-vless-build.md)。
+- 保留失败运行 `49837939478` 的结论：Docs gate、Secret scan、Decide build、prepare 均成功，build 仅因上述 `C2280` 失败，故本修复是必要且已由新 run 验证的。
 
 ## 影响与回滚
 

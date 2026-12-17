@@ -24,6 +24,10 @@
 - 已知风险。
 - 回滚方式（`git revert <sha>` 或其他）。
 
+## 关联需求
+
+- 写明 `docs/REQUIREMENTS.md` 中的相关 `R-xxx`；如本次不新增或改变需求状态，写“无需求变更”。
+
 ## 关联提交
 
 - 相关 commit / issue / 运行链接。

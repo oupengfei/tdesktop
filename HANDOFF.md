@@ -2,6 +2,8 @@
 
 本文件随每次修改更新。CI 门禁要求每个 commit 同时更新本文件和 `docs/changes/` 下的记录。
 
+用户需求台账见 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)，需求状态以该文件为准。
+
 ## 项目与分支
 
 | 项目 | 值 |
@@ -16,9 +18,9 @@
 ## 新会话上手顺序
 
 1. `cd /home/ubuntu/dsh/个人通信/mytele-win && git status --short --branch && git log --oneline -5`
-2. 阅读 `docs/PROCESS.md` 的约束与步骤；本文是其状态快照。
+2. 阅读 `docs/PROCESS.md` 的约束与步骤和 `docs/REQUIREMENTS.md` 的当前需求；本文是状态快照，需求状态以需求台账为准。
 3. 凭据只在本地 `.secrets/gh-token`（已被忽略，权限 600）；`.git-askpass.sh` 供 git 推送使用。绝不要把 token 内容写进仓库、命令输出或交接文档。
-4. 按用户需求修改代码/配置，然后按 `docs/PROCESS.md` 新建/更新变更记录与本文，提交并推送。
+4. 按用户需求先在 `docs/REQUIREMENTS.md` 新增/更新需求条目和开发、完成、验收状态，再修改代码/配置；按 `docs/PROCESS.md` 新建/更新变更记录与本文，提交并推送。
 5. 推送后等待 GitHub Actions：先 `Docs gate` / `Secret scan`，再按需触发 Windows 构建；成功后下载 artifact 到 `dist/` 校验，并把 run ID、SHA256 补写进变更记录和本文（单独文档提交）。
 6. 本机没有 `gh` CLI；使用 `.secrets/gh-token` + GitHub REST API 查询运行、下载 artifact。创建/推送 commit 用 git 即可。
 7. 本地不编译，不安装/调用 Visual Studio 或 cmake。
@@ -26,6 +28,7 @@
 ## 当前状态（2026-12-17）
 
 - 已建立治理流程、文档门禁、凭据扫描与 `custom/win64` 构建工作流；该变更的对应记录见下方“最近变更”。
+- 20261217 已建立用户需求台账 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)，回填 R-001–R-013 的原始要求、开发/完成/验收状态和验收证据；后续用户要求与状态变化必须先更新该台账。
 - 已删除本分支上的全部上游 workflow 文件，只保留 `.github/workflows/client.yml`，避免 push 到 `custom/win64` 时误触发上游构建/测试。
 - 基线构建（旧孤儿分支 `build/win64-portable` 上的 workflow）run `49331923143` 在与下列相同的 Release 依赖问题出现前已取消；不再产出基线产物。
 - 首次 `custom/win64` CI（run `49335496178`，commit `d676294`）：门禁、扫描、prepare 全部通过，Release 编译因只准备了 Debug 依赖而失败（LNK1181 / LNK2038）。修复见 `20261215-0002`。
@@ -42,6 +45,12 @@
 - 20261216 客户端功能批次已完成构建：0011–0014 功能提交和 0015 编译修复已推送；run `49755547814` 成功（源 commit `af00b25`），产物已下载校验；Windows 运行时交互验收待用户确认。
 - 20261216/17 VLESS 代理批次已完成并构建：0016–0019 已推送，run `49869185300` 成功（源 commit `8dddc8b`），Docs gate / Secret scan / Decide build / prepare / build 全部成功；产物已下载校验；Windows 运行时验收待用户确认。
 - 旧孤儿分支 `build/win64-portable` 在确认新流程可用后删除。
+
+## 需求台账
+
+- 用户需求、开发状态、完成状态和验收状态统一维护在 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)。
+- 当前状态摘要：R-001–R-013 已开发并完成交付；R-001 构建/产物自动验证通过；R-002/R-003 治理规则持续生效；R-004–R-012 功能项待用户 Windows 实机验收；R-013 需求台账待用户确认覆盖完整性和状态准确性。
+- 维护本台账的记录见 [20261217-0021 用户需求台账](docs/changes/20261217-0021-requirements-ledger.md)；后续每个需求变更必须同步更新台账、变更记录和本文。
 
 ## 20261216 客户端功能批次
 
@@ -92,7 +101,7 @@
 - 20261216 功能批次：0011 移除广告、0012 账户上限、0013 受保护内容访问、0014 复制重发、0015 修复编译；run `49755547814` 成功，产物已下载校验。
 - 20261216/17 VLESS 批次：`de7ec31`（核心/打包）、`f64a568`（界面）、`f8c7bdd`（CI 误报与退出收尾修复）、`8dddc8b`（核心所有权移动修复）；run `49869185300` **成功**，产物已下载校验。此前 run `49836331573` 因 Secret scan 误报失败，run `49837939478` 因 `vless_proxy.cpp` 的 `unique_ptr` 复制赋值错误失败。
 - 20261216 功能提交：`74b12cd`（去广告）、`b8c0f10`（账户上限）、`8932508`（受保护内容访问）、`0dc39be`（复制重发）、`af00b25`（编译修复）。
-- 最近变更记录：[20261217-0020 VLESS Windows 构建与产物校验](docs/changes/20261217-0020-verify-vless-build.md)（最终 CI 运行与产物校验见该记录）
+- 最近变更记录：[20261217-0021 用户需求台账](docs/changes/20261217-0021-requirements-ledger.md)（需求状态与历史要求回填见该记录）
 - onboarding 提交：`d676294`（门禁、扫描、workflow、流程文档与本交接文档）。
 - 修复提交历史（按时间）：`8d7a088`（Release 库）、`4a1c816`（ATL 尝试）、`3f9fd7f`（SKIP_DUMPSYMS）、`712df57`（单 job）、`18ecebf`（磁盘清理）、`bba22d2`（限制并发）、`51573f6`（拆分+缓存）、`ed6c4d0`（关闭 MP）、`b11055e`（Ninja 生成器）、`af00b25`（20261216 批次 Batch 构造修复）；本文档校验提交见 `git log -1`。
 - CI 历史：run `49335496178` 失败（缺 Release 库）；run `49361717764` 失败（缺 ATL）；run `49371877507` 失败（ATL 工具集不匹配）；run `49378965744` 准备成功但缓存超限导致 build 失败；run `49420907946` 准备成功但磁盘耗尽；run `49447801365` 准备成功但 PCH 内存耗尽；run `49476061934` 准备成功但 46 处 C1060；run `49532806473` 拆分/缓存成功但串行编译仍 C1060；run `49585586843` 关闭 MP 后仍 C3859/C1076；run `49612209233` **成功**；run `49728920089` 门禁/扫描/prepare 通过但 build 在 `apiwrap.cpp` 失败（C2672，`Batch` 构造），修复见 0015；run `49755547814` **成功**；run `49836331573` 的 Secret scan 因公开 Xray SHA-256 误报失败；run `49837939478` 门禁/扫描/prepare 通过但 build 在 `vless_proxy.cpp` 失败（C2280，`const` 结果无法移动 `unique_ptr`），修复见 0019；run `49869185300` **成功**。
@@ -110,11 +119,13 @@
 - [ ] 由用户在 Windows 实机验收：广告位消失、账户可超过 6 个、受保护内容保存/复制/截图、受保护转发复制为不带来源的新消息、临时目录清理。
 - [x] VLESS 代理批次：0016–0019 推送并成功构建（run `49869185300`），产物已下载校验并补写记录和本文。
 - [ ] 由用户在 Windows 上用真实 VLESS 链接/订阅实机验收：连接、手动/订阅导入、更新清空、官方/VLESS 互斥、上次节点记忆/恢复、节点改名/删除和退出清理。
+- [ ] 用户确认 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) 已覆盖全部历史要求，且开发/完成/验收状态准确（R-013）。
 - [ ] （可选，需在 GitHub 网页操作）为 `custom/win64` 开启分支保护并启用 secret scanning / push protection。
 - [ ] （建议）构建稳定后吊销此前在对话中暴露的 PAT，并重新生成仅用于本地操作的 token。
 
 ## 规则摘要
 
 - 每次修改 = 一个 commit = 代码/配置 + `docs/changes/` 记录 + `HANDOFF.md` 更新。
+- 用户需求统一维护在 `docs/REQUIREMENTS.md`；新要求或开发/完成/验收状态变化必须连同实现、变更记录和 `HANDOFF.md` 一起更新。验收通过只以用户明确确认为准，构建/CI 成功不代替实机验收。
 - 文档门禁逐 commit 检查；上游提交（`origin/dev` 祖先）跳过；merge 提交按第一父提交差异检查，同样要更新文档。
 - 凭据绝不入库、不打日志、不进产物；workflow 只用 `contents: read`，不使用 PAT。详细规则与命令见 `docs/PROCESS.md`。
